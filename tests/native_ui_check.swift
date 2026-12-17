@@ -33,8 +33,16 @@ func runNativeChecks() {
     }
     var archivedProject = projectA
     archivedProject["archived"] = "archived"
+    view.render(projects:["a":archivedProject,"b":projectB], selected:"a", unavailable:false)
+    precondition(has("Checkpoint B") && !has("Checkpoint A"), "archive left stale selection")
+    var selectedCommand = ""
+    view.onManage = { id, action, _ in selectedCommand = id + ":" + action }
+    button("Manage")!.performClick(nil)
+    button("Archive")!.performClick(nil)
+    precondition(selectedCommand == "b:archive")
     view.render(projects:["a":archivedProject], selected:"a", unavailable:false)
     precondition(view.picker.numberOfItems == 0 && button("Archive (1)") != nil, "last archived project unreachable")
+    precondition(button("Edit") == nil && button("Manage") == nil)
     button("Archive (1)")!.performClick(nil)
     precondition(button("Restore") != nil && button("Delete…") != nil)
     button("Active")!.performClick(nil)
@@ -139,6 +147,10 @@ func runNativeChecks() {
     precondition(partial.unavailable && !partial.usingBackup && partial.cached.count == 1 && partial.overview.notice.stringValue.contains("broken"), "damaged project hid valid project")
     try! backup.write(to: root.appendingPathComponent("store.json"))
     let editor = ProjectEditor(projectA["status"] as! [String: Any])
+    let healthEditor = ProjectEditor(healthStatus)
+    guard let clear = descendants(healthEditor.alert.accessoryView!).compactMap({ $0 as? NSButton }).first else { fatalError("no way to clear previous health") }
+    clear.performClick(nil)
+    precondition(healthEditor.changes()["health"] is NSNull)
     precondition(editor.changes().isEmpty)
     editor.inputs["name"]!.stringValue = "Renamed"
     precondition(editor.changes().count == 1)

@@ -13,8 +13,7 @@ struct StoreError: Error, CustomStringConvertible { let description: String; ini
 
 func valid(_ s: String) -> Bool { !s.isEmpty && s.count <= 80 && s.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil }
 
-func validateFields(_ fields: [String: Any]) throws {
-    for key in ["goal", "checkpoint", "status"] { _ = try text(fields, key) }
+func validateOptionalInput(_ fields: [String: Any]) throws {
     for key in ["name", "next", "sources", "effort", "milestones", "contextURL"] where fields[key] != nil {
         guard fields[key] is String else { throw StoreError("Expected text for \(key)") }
     }
@@ -24,6 +23,11 @@ func validateFields(_ fields: [String: Any]) throws {
               ["http","https","file","codex"].contains(scheme),
               !["http","https"].contains(scheme) || url.host?.isEmpty == false else { throw StoreError("Invalid context link") }
     }
+}
+
+// Legacy optional text was unrestricted. Only enforce stricter types on new inputs.
+func validateFields(_ fields: [String: Any]) throws {
+    for key in ["goal", "checkpoint", "status"] { _ = try text(fields, key) }
     try validateChecklist(fields)
 }
 

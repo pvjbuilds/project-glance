@@ -134,6 +134,7 @@ func writeSetupPrompt(_ prompt: String, to pasteboard: NSPasteboard) -> Bool { p
 final class TopClipView: NSClipView { override var isFlipped: Bool { true } }
 final class Overview: NSView {
     var damaged = ""
+    var boardAges: [String: NSTextField] = [:]
     var archiveMode = false
     var managing = false
     var onManage: ((String, String, String?) -> Void)?
@@ -190,6 +191,7 @@ final class Overview: NSView {
     }
 
     let headerHelp = NSButton(); let picker = NSPopUpButton(); let body = column(7); let scroll = NSScrollView(); let notice = label("", size: 11, color: rust)
+    var lastBoard = false, lastArchive = false
     var allProjectsMode = false
     var priorScroll = NSPoint.zero; var helpContinue = false; var helpBoard = false; var nextExpanded = false
     var pickerHeight: NSLayoutConstraint!; var copyFeedback: NSTextField?; var ageLabel: NSTextField?
@@ -286,7 +288,7 @@ final class Overview: NSView {
             return ["Waiting on you", "Blocked"].contains(health(data)?.0 ?? "") ? 1 : 2
         }
         let ids = projects.keys.filter { projects[$0]?["archived"] == nil }.sorted { (priority($0), $0) < (priority($1), $1) }
-        let selectedID = selected.flatMap { projects[$0] != nil ? $0 : nil } ?? ids.first
+        let selectedID = selected.flatMap { ids.contains($0) ? $0 : nil } ?? ids.first
         lastProjects = projects; lastSelected = selected; lastUnavailable = unavailable
         picker.isHidden = ids.isEmpty || archiveMode; pickerHeight.constant = picker.isHidden ? 0 : 26
         if selectedID != lastDisplayedID { nextExpanded = false; managing = false }
@@ -305,8 +307,17 @@ final class Overview: NSView {
             else if delta < 60 { target.stringValue = "Checkpoint saved just now" }
             else { target.stringValue = "Checkpoint saved " + RelativeDateTimeFormatter().localizedString(for: date, relativeTo: Date()) + (delta > 7 * 86400 ? " · stale" : "") }
         }
-        if let signature, signature == lastSignature && !allProjectsMode { updateAge(ageLabel); return }
-        let previousOffset = scroll.contentView.bounds.origin; let preserve = selectedID == lastDisplayedID
+        if let signature, signature == lastSignature {
+            updateAge(ageLabel)
+            for (id, target) in boardAges { updateAge(target, source: projects[id]) }
+            return
+        }
+        boardAges.removeAll()
+        let previousOffset = scroll.contentView.bounds.origin
+        let preserve = selectedID == lastDisplayedID && lastBoard == allProjectsMode && lastArchive == archiveMode
+        lastBoard = allProjectsMode
+        lastArchive = archiveMode
+        if !preserve { scroll.contentView.scroll(to: .zero) }
         lastSignature = signature; lastDisplayedID = selectedID
         picker.removeAllItems()
         for id in ids { let data = projects[id]?["status"] as? [String: Any]; let name = data?["name"] as? String ?? id; let duplicate = names.filter { $0["name"] == name }.count > 1; let item = NSMenuItem(title: duplicate ? "\(name) · \(id)" : name, action: nil, keyEquivalent: ""); item.representedObject = id; picker.menu?.addItem(item) }
@@ -372,6 +383,7 @@ final class Overview: NSView {
                 group.addArrangedSubview(button)
                 addFull(label(data["checkpoint"] as? String ?? "Checkpoint unavailable", size: 12), to: group)
                 let age = label("", size: 11)
+                boardAges[id] = age
                 updateAge(age, source: projects[id])
                 group.addArrangedSubview(age)
                 addFull(label(health(data)?.0 ?? data["status"] as? String ?? "Health unknown", weight: .semibold, color: priority(id) == 1 ? rust : muted), to: group)
@@ -513,6 +525,7 @@ final class ProjectEditor {
     let alert = NSAlert()
     var inputs: [String: NSTextField] = [:]
     let original: [String: Any]
+    let clearHealth = NSButton(checkboxWithTitle: "Clear saved health and reason to show status", target: nil, action: nil)
 
     init(_ fields: [String: Any]) {
         original = fields
@@ -532,6 +545,9 @@ final class ProjectEditor {
             addFull(input, to: form)
             inputs[key] = input
         }
+        if fields["health"] != nil {
+            form.addArrangedSubview(clearHealth)
+        }
         alert.accessoryView = form
         alert.addButton(withTitle: "Save")
         alert.addButton(withTitle: "Cancel")
@@ -540,6 +556,7 @@ final class ProjectEditor {
 
     func changes() -> [String: Any] {
         var result: [String: Any] = [:]
+        if clearHealth.state == .on { result["health"] = NSNull() }
         for (key, input) in inputs {
             let value = input.stringValue
             if value == (original[key] as? String ?? "") { continue }

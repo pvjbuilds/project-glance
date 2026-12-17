@@ -124,6 +124,7 @@ func run() throws {
         guard !projects.values.contains(where: { $0["request"] as? String == request }) else { throw StoreError("Request ID already belongs to another project") }
         let payload = try readObject(URL(fileURLWithPath: args[5]))
         _ = try text(payload, "goal"); _ = try text(payload, "checkpoint"); _ = try text(payload, "status"); try validateChecklist(payload)
+        try validateOptionalInput(payload)
         projects[id] = ["schema": 1, "id": id, "request": request, "version": 1, "sessions": [session], "updatedAt": ISO8601DateFormatter().string(from: Date()), "updatedBySession": session, "status": payload]
         try commit(); print("enrolled: \(id)"); return
     }
@@ -132,6 +133,12 @@ func run() throws {
     let expectedToken = schema == 2 ? (store["generation"] as! String) + ":" + String(version) : String(version)
     func applyChanges(_ changes: [String: Any], session: String?) throws {
         var fields = record["status"] as! [String: Any]
+        if let checkpoint = changes["checkpoint"] as? String, checkpoint != fields["checkpoint"] as? String {
+            fields.removeValue(forKey: "checkpointClosure")
+            if (fields["health"] as? [String: Any])?["state"] as? String == "checkpoint-complete" {
+                fields.removeValue(forKey: "health")
+            }
+        }
         for (key, value) in changes {
             if value is NSNull {
                 guard session == nil else { throw StoreError("Use edit to clear an optional field") }
@@ -140,6 +147,13 @@ func run() throws {
                 fields[key] = value
             }
         }
+        // A replacement tree can complete or remove the old current task.
+        // Only discard an inherited pointer. Explicit invalid IDs still fail.
+        if changes["checklist"] != nil, changes["currentMilestoneID"] == nil,
+           fields["currentMilestoneID"] != nil, (try? validateChecklist(fields)) == nil {
+            fields.removeValue(forKey: "currentMilestoneID")
+        }
+        try validateOptionalInput(changes.filter { !($0.value is NSNull) })
         try validateFields(fields)
         var history = record["history"] as? [[String: Any]] ?? []
         history.append(record.filter { ["status", "updatedAt", "updatedBySession", "manual", "formerSaver"].contains($0.key) })

@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as temp:
         result = subprocess.run([binary, '--store', folder, *map(str, args)],
                                 text=True, capture_output=True)
         assert (result.returncode == 0) == ok, (args, result.stderr)
-        return result.stdout
+        return result.stdout if ok else result.stderr
 
     def projects():
         return json.loads(call('list'))['projects']
@@ -74,5 +74,26 @@ with tempfile.TemporaryDirectory() as temp:
     call('enroll', 'keep', 'other', 'new', data)
     manage('delete', 'confirm-delete')
     assert list(projects()) == ['keep'] and data.exists()
-    call('enroll', 'demo', 'again', 'new', data, ok=False)
+    assert "Choose a new project ID" in call('enroll', 'demo', 'again', 'new', data, ok=False)
+    pending = dict(original, currentMilestoneID='a')
+    data.write_text(json.dumps(pending))
+    call('enroll', 'last', 'final', 'new', data)
+    finished = dict(original, checklist=[dict(id='a', title='Plan', done=True)])
+    data.write_text(json.dumps(finished))
+    call('update', 'last', 'new', projects()['last']['updateToken'], data)
+    assert projects()['last']['status'] == finished
+    closed = dict(finished, checkpointClosure=dict(state='complete', finishCondition='Ready', evidence='Passed'),
+                  health=dict(state='checkpoint-complete', reason='Checked'))
+    data.write_text(json.dumps(closed))
+    call('update', 'last', 'new', projects()['last']['updateToken'], data)
+    data.write_text(json.dumps(dict(goal='Goal', status='Started', checkpoint='Different')))
+    call('update', 'last', 'new', projects()['last']['updateToken'], data)
+    assert 'checkpointClosure' not in projects()['last']['status']
+    assert 'health' not in projects()['last']['status']
+    # A previously accepted link must not turn a healthy store into a recovery candidate.
+    primary = folder / 'store.json'
+    legacy = json.loads(primary.read_text())
+    legacy['projects']['last']['status']['contextURL'] = 'unsupported:legacy'
+    primary.write_text(json.dumps(legacy))
+    assert projects()['last']['status']['contextURL'] == 'unsupported:legacy'
     print('Lifecycle passed including history, detachment, archive, restore and guarded deletion.')
