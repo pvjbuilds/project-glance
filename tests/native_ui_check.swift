@@ -196,9 +196,49 @@ func runNativeChecks() {
     RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.5))
     precondition(waitFor { !delegate.popover.isShown && delegate.localMouseMonitor == nil && delegate.globalMouseMonitor == nil }, "rapid close left monitors installed")
     delegate.removeMouseMonitors(); delegate.removeMouseMonitors()
+    try! backup.write(to: root.appendingPathComponent("store.json"))
+    delegate.refresh()
+    try! writer.save("a", record: delegate.cached["a"]!, action: "edit", changes: ["name": "Renamed"])
+    delegate.refresh()
+    // Exercise actual action callbacks and AppKit modal return paths.
+    func answer(_ code: NSApplication.ModalResponse, name: String? = nil) {
+        let timer = Timer(timeInterval: 0.25, repeats: false) { _ in
+            guard let form = NSApp.modalWindow?.contentView else { fatalError("No confirmation dialog") }
+            if let name {
+                let fields = descendants(form).compactMap { $0 as? NSTextField }.filter { $0.isEditable }
+                precondition(fields.count == 5)
+                let field = fields.first { $0.stringValue == "Renamed" }!
+                NSApp.modalWindow?.makeFirstResponder(nil)
+                field.stringValue = name
+            }
+            NSApp.stopModal(withCode: code)
+        }
+        RunLoop.main.add(timer, forMode: .modalPanel)
+    }
+    func press(_ title: String) {
+        guard let action = descendants(delegate.overview.body).compactMap({ $0 as? NSButton }).first(where: { $0.title == title }) else { fatalError("Missing button " + title) }
+        action.performClick(nil)
+        let deadline = Date(timeIntervalSinceNow: 4)
+        while delegate.saving && Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        precondition(!delegate.saving)
+    }
+    delegate.showPopover(); assertMonitorsReady("before editing")
+    answer(.alertFirstButtonReturn, name: "Edited")
+    press("Edit")
+    precondition(delegate.overview.picker.title == "Edited", "Edit failed")
+    press("Manage")
+    press("Archive")
+    press("Archive (1)")
+    answer(.alertFirstButtonReturn)
+    press("Delete…")
+    precondition(delegate.cached.count == 1, "Cancel failed")
+    answer(.alertSecondButtonReturn)
+    press("Delete…")
+    precondition(delegate.cached.isEmpty, "Delete failed")
+
     delegate.showPopover(); assertMonitorsReady("show before termination"); delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
     precondition(delegate.localMouseMonitor == nil && delegate.globalMouseMonitor == nil, "termination did not clean up")
     delegate.popover.performClose(nil)
-    let icon = delegate.status.button!.image!; precondition(icon.size.width > 0 && icon.size.width <= 20); print("Native checks passed: stable identity, current default, collapse, refresh, project switch, expansion, invalid/legacy and icon target/size.")
+    let icon = delegate.status.button!.image!; precondition(icon.size.width > 0 && icon.size.width <= 20); print("Native checks passed: edit, archive, cancel, delete, stable identity, current default, collapse, refresh, project switch, expansion, invalid/legacy and icon target/size.")
     window.orderOut(nil); NSStatusBar.system.removeStatusItem(delegate.status); testDefaults.removePersistentDomain(forName: testDomain)
 }
