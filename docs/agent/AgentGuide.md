@@ -52,6 +52,25 @@ GLANCE_STORE="$GLANCE_APP/Contents/MacOS/glance-store"
 Choose either enrollment for a new explicitly requested project or connection for an existing project; do not blindly run every example. Read the current version after connect, then provide that exact version for update on schema 1. Schema 2 lists a copyable `updateToken` for each project: pass the entire token instead of a number. Never construct, reuse, or omit it. A conflict means read again and reconcile before retrying; never blindly overwrite. Listing reads a validated primary snapshot without creating or opening a lock; it does not recover from backup. Writes require access to the store directory and may need a host permission grant. If a store file was replaced before an error, the outcome may be uncertain: inspect the primary and backup before retrying. A successful update prints the project ID and new version. Read back and confirm the ID, content, association and actual version before reporting it saved. The updater rejects corrupt current data rather than silently writing from a backup. A viewer backup is a previous snapshot, not proof of the latest state; preserve the corrupt file and seek an explicit recovery decision.
 
 
+## Editing and archiving in 0.4
+
+Use the current bundled updater. An ordinary update still requires goal, checkpoint and status. It merges top-level fields. Included nested objects and arrays replace their whole previous value. Read before editing a checklist. When replacing a checklist, an omitted current milestone survives only while still pending. A changed checkpoint clears the previous closure and checkpoint-complete health unless replaced. Never carry forward unsupported evidence.
+
+The person can edit fields and manage links from Glance. Never change membership, undo or delete without an explicit instruction for that project. Do not use management commands to bypass the linked-session requirement for assistant status updates. Archive and completion prevent updates and connections until restored. A disconnected chat must explicitly reconnect. Earlier content can still attribute a save to a disconnected session.
+
+For operator use, pass the current revision (numeric version or complete updateToken) from list.
+
+```text
+manage PROJECT REVISION edit FILE
+manage PROJECT REVISION pin|unpin|archive|complete|restore|undo
+manage PROJECT REVISION disconnect SESSION
+manage PROJECT REVISION delete confirm-delete
+```
+
+An edit file contains only changed status fields. JSON null clears an optional field. Undo consumes the most recent of five retained content snapshots without restoring links. Delete requires an archived or completed project. It removes the current entry and history, reserves the ID and leaves the previous backup until another write. It never removes files or conversations. Verify the result with list.
+
+Management writes record schema 2. Older versions may reject the entire store after the first managed change. This is independent of the envelope schema which controls revision tokens. Never downgrade a writer or auto-migrate a store.
+
 ## Explicit migration and recovery
 
 The 0.1.1 updater uses schema 1. A newer viewer and updater must be installed before migration; old versions reject schema 2 and cannot read or update it. With a healthy store, `glance-store migrate` explicitly converts it to schema 2 and prints a receipt; then `list` supplies the new tokens. Legacy numeric updates are rejected thereafter. Never migrate automatically.

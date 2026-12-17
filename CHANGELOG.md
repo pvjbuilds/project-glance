@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 · 2026-12-18 · source prerelease
+
+- Redesigned the native popover with a light background, clear next action, project priorities, freshness and source details.
+- Edit a project, pin it, disconnect a chat or undo recent edits directly from the menu bar.
+- Archive, complete and restore projects. Confirm deletion only inside Archive. Project files and conversations stay untouched.
+- Preserve omitted fields during assistant updates and retain up to five content revisions. Prevent stale updates to archived projects and reserve deleted IDs.
+- Share validation across both executables. Keep surviving projects readable when an individual record is damaged.
+- Run all eight non-UI suites with `scripts/check.sh`.
+
+**Upgrade** Quit the old app, build and install the new version and relaunch. Point integrations at the bundled updater. Older builds cannot read a store containing a managed record. Deleting a Glance entry does not erase the previous backup.
+
 ## 0.3.0 · 2026-11-21 · source prerelease
 
 - Dismiss the popover when you click outside it, then reopen it from the menu bar.

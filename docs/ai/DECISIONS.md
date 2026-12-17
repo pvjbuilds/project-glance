@@ -26,3 +26,7 @@ Praj requested a compact overview, explicit nested milestone disclosure and toke
 
 ## 2026-11-07: Compact status board
 Praj selected visual direction 3 (Status board), with reduced whitespace following his wife's feedback. Native aligned label/value rows, flat sections and semantic accents supersede the earlier card presentation. Retain full supplied text and technical metadata through disclosures; do not invent short summaries.
+
+## 2026-12-18 · Project management and redesign
+
+The owner requested a full redesign and release following the lifecycle audit. The implementation keeps one local writer, explicit enrollment and manual membership controls. Archive is reversible. Deletion requires an archived entry and a separate confirmation. Retired IDs prevent accidental reuse. The optional store migration remains manual. See the [review](reviews/2026-12-18-lifecycle.md).

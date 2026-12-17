@@ -1,3 +1,9 @@
+# Menu-bar surface · 0.4.0
+
+The 18 December full redesign supersedes the earlier screenshot styling. See [DESIGN.md](../../DESIGN.md) and [the current screenshots](../../README.md). Preserve explicit enrollment and display-only milestone checkmarks. Edit and Manage use the bundled writer. Keep archived entries reachable even when no active project remains.
+
+## Earlier direction
+
 # Menu-bar overview surface
 
 Mode: Operate; platform: native macOS AppKit. The user-selected screenshot is the pinned visual authority. Its dark shell, rounded inset groups and quiet footer shape the layout; unrelated branding and controls do not carry over. Tokens and component roles are in [DESIGN](../../DESIGN.md).

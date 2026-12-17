@@ -1,3 +1,11 @@
+# Glance 0.4.0 · 18 December 2026
+
+The source prerelease adds native project management, guarded deletion, five prior content revisions, an updated light interface and a shared validation layer. See [the review](reviews/2026-12-18-lifecycle.md) for evidence and limits. Publication and hosted check status are available on [GitHub](https://github.com/pvjbuilds/project-glance/actions).
+
+Next verification is physical keyboard and VoiceOver use, clicks in other applications, sleep, Spaces, full-screen, external displays and explicit login launch. Preserve source prerelease status until desktop and distribution support are established.
+
+# Historical checkpoints through 0.3.0
+
 ## Installed 0.3.0 candidate · 20 November 2026
 
 0.3.0 build 7 is installed locally at `~/Applications/Glance.app`. It adds labeled Help and grouped guidance, setup copy with immediate feedback, checkpoint age beside the saved checkpoint, and a three-line Next preview with full disclosure when needed. The milestone count appears once beside the checklist.
@@ -6,7 +14,7 @@ Terra 6.1 medium implemented the candidate. Sol reviewed the frozen diff and ren
 
 The applied source built and passed the native desktop harness. Seven non-UI suites passed during review. The installed app passed signature and component-byte checks and restarted successfully. The installed updater read the saved records, and the store files matched their pre-install hashes. Physical VoiceOver, click-away on the installed candidate, wake, Spaces, displays and login remain unverified in this pass. Those checks establish local source-build behavior. The public 0.3.0 distribution is a source prerelease.
 
-## Current checkpoint · 20 November 2026
+## Historical checkpoint · 20 November 2026
 
 The public MIT source prerelease is v0.2.2 at `ab43b6a`. GitHub shows successful hosted checks for that revision. The local app has been updated to 0.2.3 build 6 for outside-click dismissal. The installed bundle matches the built viewer, updater, guide and plist, passes signature verification, and was relaunched successfully.
 
