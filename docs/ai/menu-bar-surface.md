@@ -1,3 +1,7 @@
+# Menu-bar surface · 0.5.0
+
+Follow [the current design](../../DESIGN.md). Theme lives beside Help. Settings shares the scroll area. Power requires a continuous hold and release inside. Cancel on drag-out or closure.
+
 # Menu-bar surface · 0.4.0
 
 The 18 December full redesign supersedes the earlier screenshot styling. See [DESIGN.md](../../DESIGN.md) and [the current screenshots](../../README.md). Preserve explicit enrollment and display-only milestone checkmarks. Edit and Manage use the bundled writer. Keep archived entries reachable even when no active project remains.

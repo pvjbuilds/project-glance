@@ -2,12 +2,12 @@
 name: Project Glance
 description: A native project overview for the macOS menu bar
 colors:
-  dark-shell: "#101C1D"
-  dark-card: "#203B37"
-  dark-ink: "#ECF5F0"
-  dark-accent: "#69E2C2"
-  dark-warning: "#FFAE79"
-  dark-muted: "#A5BBB6"
+  dark-shell: "#000000"
+  dark-card: "#171719"
+  dark-ink: "#F3F3F5"
+  dark-accent: "#91BCFF"
+  dark-warning: "#FFB078"
+  dark-muted: "#B2B2BA"
   shell: "#F7F6F0"
   card: "#E5F1EB"
   ink: "#182F2C"
@@ -22,12 +22,12 @@ typography:
 rounded:
   card: "10px"
 spacing:
-  dark-shell: "#101C1D"
-  dark-card: "#203B37"
-  dark-ink: "#ECF5F0"
-  dark-accent: "#69E2C2"
-  dark-warning: "#FFAE79"
-  dark-muted: "#A5BBB6"
+  dark-shell: "#000000"
+  dark-card: "#171719"
+  dark-ink: "#F3F3F5"
+  dark-accent: "#91BCFF"
+  dark-warning: "#FFB078"
+  dark-muted: "#B2B2BA"
   shell: "16px"
   card: "12px"
   gap: "8px"
@@ -35,7 +35,7 @@ spacing:
 
 # Glance for macOS
 
-The 456 × 596 pt popover opens in dark mode by default. The persistent footer switch selects a warm light surface or dark teal with mint accents. The inset highlights the next action. Rust accompanies explicit text for warnings. Teal identifies controls and completed milestones. Use the system typeface and native symbols.
+The standard 456 × 596 pt popover opens in dark mode by default. The header icon switches between warm light and black with neutral insets and blue accents. The inset highlights the next action. Rust accompanies explicit text for warnings. The accent identifies controls and completed milestones. Use the system typeface and native symbols.
 
 Keep project selection above the scroll region. Group Edit and Manage near the project name. Keep supporting evidence and chat controls behind disclosures. Leave Help, Settings and Quit reachable while the body scrolls. Show archived work separately. Deletion requires a named confirmation with Cancel as the default.
 

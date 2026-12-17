@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 · 2026-12-18 · source prerelease
+
+- Switch between pure black and warm light with the moon or sun in the header. The icon springs back after a tap. Reduce Motion suppresses the spring.
+- Open **Settings** inside the popover. Choose from three window sizes and three reading sizes with a live sample. Reset layout restores the standard sizes without touching projects, appearance or login.
+- Keep the scrollbar at the edge of the popover. It hides when idle.
+- Hold the power icon for 1.2 seconds, then release over it to quit. Releasing early or dragging out cancels, even if the pointer returns. Keyboard users can hold Space on the focused control or use Command-Q.
+
+No data migration is needed for this update.
+
 ## 0.4.0 · 2026-12-18 · source prerelease
 
 - Redesigned the native popover with a persistent dark/light switch, clear next action, project priorities, freshness and source details.

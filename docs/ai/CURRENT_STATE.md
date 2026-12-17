@@ -1,3 +1,7 @@
+# Glance 0.5.0 · 18 December 2026
+
+The black theme, header switch, sizing controls and hold-to-quit are described in [the changelog](../../CHANGELOG.md). Independent source review passed within scope at 098f14c at 01:52 IST (solo:codex, shared-provider blind spots). Local AppKit checks passed, including early release, outside release, returning after leaving, mixed inputs, threshold release, theme persistence and layout reset. Temporary layout checks covered all nine size pairs. Physical accessibility and multi-display checks remain outstanding.
+
 # Glance 0.4.0 · 18 December 2026
 
 The source prerelease adds native project management, guarded deletion, five prior content revisions, a dark/light switch with a saved preference and a shared validation layer. See [the review](reviews/2026-12-18-lifecycle.md) for evidence and limits. Publication and hosted check status are available on [GitHub](https://github.com/pvjbuilds/project-glance/actions).

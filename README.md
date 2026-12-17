@@ -10,9 +10,14 @@ See where you left off across Codex and Claude Code chats. Glance keeps a local 
 
 [Light mode](docs/images/app-light.png) · [Fictional project list](docs/images/app-all-projects.png) · [Setup screen](docs/images/app-help.png) · [Changelog](CHANGELOG.md) · [Agent guide](docs/agent/AgentGuide.md)
 
-## What changed in 0.4.0?
+## What changed in 0.5.0?
 
-- **Dark mode** is on by default. Switch it off at the bottom left of the popover for light mode. Glance remembers your choice on this Mac.
+- Use the moon or sun beside Help to switch themes. Dark mode uses true black. Glance remembers the setting.
+- Open [Settings](docs/images/app-settings.png) to change window and reading sizes independently. Reset layout returns both to their defaults.
+- Hold the power icon until the ring fills (1.2 seconds), then release over the icon. Drag away to cancel. Command-Q remains available.
+
+## How do I manage my projects?
+
 - **Edit** corrects the name, goal, checkpoint, status and next action. Omitted fields survive assistant updates. **Manage → Undo last edit** steps back through up to five saved revisions per project.
 - **All projects** shows pinned projects first, then waiting and blocked work. Each row shows the age of its checkpoint. A stale label describes the save time, independent of project health.
 - **Manage → Disconnect** unlinks a chat. You can disconnect the last chat and reconnect later.
@@ -26,7 +31,7 @@ See where you left off across Codex and Claude Code chats. Glance keeps a local 
 Install Apple's Command Line Tools (with Swift) before building. Python 3 is required for the checks. This is an MIT-licensed source prerelease. Build and install it on your Mac using the steps below.
 
 ```sh
-git clone --branch v0.4.0 --depth 1 https://github.com/pvjbuilds/project-glance.git
+git clone --branch v0.5.0 --depth 1 https://github.com/pvjbuilds/project-glance.git
 cd project-glance
 scripts/check.sh
 scripts/show.sh
@@ -55,7 +60,7 @@ The app and updater share [validation rules](Sources/Model.swift). If one projec
 
 Paste this prompt into Codex or Claude Code:
 
-> Use Glance v0.4.0 from https://github.com/pvjbuilds/project-glance/tree/v0.4.0. Read AGENTS.md and follow the project instructions. Build and test with `scripts/check.sh`. Report the results and app path. If I explicitly ask to install, use `scripts/install.sh`. Use a temporary store for examples. Ask before changing assistant skills or login settings, enrolling projects, scanning files or importing conversations.
+> Use Glance v0.5.0 from https://github.com/pvjbuilds/project-glance/tree/v0.5.0. Read AGENTS.md and follow the project instructions. Build and test with `scripts/check.sh`. Report the results and app path. If I explicitly ask to install, use `scripts/install.sh`. Use a temporary store for examples. Ask before changing assistant skills or login settings, enrolling projects, scanning files or importing conversations.
 
 After installing, `scripts/install-agent-skills.sh --codex-only` optionally adds the Codex router. Running it without that flag targets both Codex and Claude Code skill homes. It refuses to overwrite an unmanaged skill. Start a new chat if the new skill does not appear immediately.
 
