@@ -8,10 +8,11 @@ See where you left off across Codex and Claude Code chats. Glance keeps a local 
 | --- | --- |
 | <img src="docs/images/app-overview.png" alt="Atlas waiting for review, with its checkpoint, next action and milestones" width="380"> | <img src="docs/images/app-manage.png" alt="Pin, complete, archive and disconnect controls for Atlas" width="380"> |
 
-[Fictional project list](docs/images/app-all-projects.png) · [Setup screen](docs/images/app-help.png) · [Changelog](CHANGELOG.md) · [Agent guide](docs/agent/AgentGuide.md)
+[Light mode](docs/images/app-light.png) · [Fictional project list](docs/images/app-all-projects.png) · [Setup screen](docs/images/app-help.png) · [Changelog](CHANGELOG.md) · [Agent guide](docs/agent/AgentGuide.md)
 
 ## What changed in 0.4.0?
 
+- **Dark mode** is on by default. Switch it off at the bottom left of the popover for light mode. Glance remembers your choice on this Mac.
 - **Edit** corrects the name, goal, checkpoint, status and next action. Omitted fields survive assistant updates. **Manage → Undo last edit** steps back through up to five saved revisions per project.
 - **All projects** shows pinned projects first, then waiting and blocked work. Each row shows the age of its checkpoint. A stale label describes the save time, independent of project health.
 - **Manage → Disconnect** unlinks a chat. You can disconnect the last chat and reconnect later.

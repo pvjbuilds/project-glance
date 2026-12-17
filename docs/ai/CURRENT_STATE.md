@@ -1,6 +1,6 @@
 # Glance 0.4.0 · 18 December 2026
 
-The source prerelease adds native project management, guarded deletion, five prior content revisions, an updated light interface and a shared validation layer. See [the review](reviews/2026-12-18-lifecycle.md) for evidence and limits. Publication and hosted check status are available on [GitHub](https://github.com/pvjbuilds/project-glance/actions).
+The source prerelease adds native project management, guarded deletion, five prior content revisions, a dark/light switch with a saved preference and a shared validation layer. See [the review](reviews/2026-12-18-lifecycle.md) for evidence and limits. Publication and hosted check status are available on [GitHub](https://github.com/pvjbuilds/project-glance/actions).
 
 Next verification is physical keyboard and VoiceOver use, clicks in other applications, sleep, Spaces, full-screen, external displays and explicit login launch. Preserve source prerelease status until desktop and distribution support are established.
 

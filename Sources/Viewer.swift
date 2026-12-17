@@ -56,17 +56,32 @@ func defaultExpanded(_ nodes: [Milestone], current: String?) -> Set<String> {
 func pigment(_ rgb: Int) -> NSColor {
     NSColor(srgbRed: CGFloat(rgb >> 16) / 255, green: CGFloat(rgb >> 8 & 255) / 255, blue: CGFloat(rgb & 255) / 255, alpha: 1)
 }
-let shell = pigment(0xF7F6F0)
-let inset = pigment(0xE5F1EB)
-let muted = pigment(0x546560)
-let ink = pigment(0x182F2C)
-let teal = pigment(0x006B5C)
-let rust = pigment(0x9E401B)
+func adaptive(_ light: Int, _ dark: Int) -> NSColor {
+    NSColor(name: nil) { appearance in
+        pigment(appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light)
+    }
+}
+let muted = adaptive(0x546560, 0xA5BBB6)
+let ink = adaptive(0x182F2C, 0xECF5F0)
+let teal = adaptive(0x006B5C, 0x69E2C2)
+let rust = adaptive(0x9E401B, 0xFFAE79)
+
+// Layer-backed fills are concrete CGColors. Resolve them again on every switch.
+final class InsetStack: NSStackView {
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshFill()
+    }
+    func refreshFill() {
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        layer?.backgroundColor = pigment(dark ? 0x203B37 : 0xE5F1EB).cgColor
+    }
+}
 func label(_ text: String, size: CGFloat = 12, weight: NSFont.Weight = .regular, color: NSColor = ink) -> NSTextField {
     let v = NSTextField(wrappingLabelWithString: text); v.font = .systemFont(ofSize: size, weight: weight); v.textColor = color; v.maximumNumberOfLines = 0; v.setContentCompressionResistancePriority(.required, for: .vertical); return v
 }
 func column(_ spacing: CGFloat = 8) -> NSStackView { let s = NSStackView(); s.orientation = .vertical; s.alignment = .leading; s.spacing = spacing; return s }
-func card() -> NSStackView { let s = column(8); s.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12); s.wantsLayer = true; s.layer?.backgroundColor = inset.cgColor; s.layer?.cornerRadius = 10; s.layer?.borderColor = NSColor(white: 1, alpha: 0.1).cgColor; s.layer?.borderWidth = 1; return s }
+func card() -> NSStackView { let s = InsetStack(); s.orientation = .vertical; s.alignment = .leading; s.spacing = 8; s.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12); s.wantsLayer = true; s.refreshFill(); s.layer?.cornerRadius = 10; s.layer?.borderColor = NSColor(white: 1, alpha: 0.1).cgColor; s.layer?.borderWidth = 1; return s }
 func addFull(_ child: NSView, to stack: NSStackView) { stack.addArrangedSubview(child); child.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -(stack.edgeInsets.left + stack.edgeInsets.right)).isActive = true }
 
 func fieldRow(_ title: String, _ value: String) -> NSStackView {
@@ -197,9 +212,21 @@ final class Overview: NSView {
     var pickerHeight: NSLayoutConstraint!; var copyFeedback: NSTextField?; var ageLabel: NSTextField?
     var recoveredBackup = false; var helpMode = false; var onCopyPrompt: ((String) -> Bool)?; var lastProjects: [String: [String: Any]] = [:]; var lastSelected: String?; var lastUnavailable = false; var lastSignature: Data?; var lastDisplayedID: String?
     var onSelect: ((String) -> Void)?; var onSettings: (() -> Void)?; var onQuit: (() -> Void)?; var onContext: (() -> Void)?
-    init() {
-        super.init(frame: NSRect(x: 0, y: 0, width: 456, height: 596)); wantsLayer = true; layer?.backgroundColor = shell.cgColor
-        appearance = NSAppearance(named: .aqua)
+    let darkMode = NSSwitch()
+    private func applyAppearance(_ dark: Bool) {
+        darkMode.state = dark ? .on : .off
+        appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        NSApp.appearance = appearance
+        layer?.backgroundColor = pigment(dark ? 0x101C1D : 0xF7F6F0).cgColor
+    }
+    @objc func changeAppearance() {
+        let dark = darkMode.state == .on
+        UserDefaults.standard.set(dark, forKey: "glance.darkMode")
+        applyAppearance(dark)
+    }
+    init(dark: Bool? = nil) {
+        super.init(frame: NSRect(x: 0, y: 0, width: 456, height: 596)); wantsLayer = true
+        applyAppearance(dark ?? (UserDefaults.standard.object(forKey: "glance.darkMode") as? Bool ?? true))
         let title = NSStackView(); title.orientation = .horizontal; title.alignment = .centerY; title.spacing = 8
         let mark = NSImageView(); mark.image = NSImage(systemSymbolName: "square.stack.3d.up", accessibilityDescription: nil); mark.contentTintColor = teal; mark.widthAnchor.constraint(equalToConstant: 20).isActive = true; mark.heightAnchor.constraint(equalToConstant: 20).isActive = true; title.addArrangedSubview(mark); title.addArrangedSubview(label("Glance", size: 21, weight: .bold)); let spacer = NSView(); spacer.setContentHuggingPriority(.defaultLow, for: .horizontal); title.addArrangedSubview(spacer); let help = headerHelp; help.isBordered = false; help.contentTintColor = teal; help.title = "Help"; help.image = NSImage(systemSymbolName: "questionmark.circle", accessibilityDescription: nil); help.imagePosition = .imageLeading; help.target = self; help.action = #selector(openHelp); help.toolTip = "How to use Glance"; help.setAccessibilityLabel("Help"); title.addArrangedSubview(help)
         pickerHeight = picker.heightAnchor.constraint(equalToConstant: 26); pickerHeight.isActive = true
@@ -208,8 +235,15 @@ final class Overview: NSView {
         body.translatesAutoresizingMaskIntoConstraints = false; scroll.documentView = body
         NSLayoutConstraint.activate([body.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor), body.topAnchor.constraint(equalTo: scroll.contentView.topAnchor), body.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor)])
         let footer = NSStackView(); footer.orientation = .horizontal; footer.distribution = .fill; footer.spacing = 8
+        darkMode.controlSize = .small
+        darkMode.target = self
+        darkMode.action = #selector(changeAppearance)
+        darkMode.setAccessibilityLabel("Dark mode")
+        darkMode.toolTip = "Use dark colors in Glance"
+        footer.addArrangedSubview(label("Dark mode", size: 12, weight: .medium))
+        footer.addArrangedSubview(darkMode)
         let settingsButton = NSButton(title: "Settings", target: self, action: #selector(settingsClicked)); settingsButton.isBordered = false; settingsButton.contentTintColor = muted; settingsButton.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil); settingsButton.imagePosition = .imageLeading
-        let quitButton = NSButton(title: "Quit", target: self, action: #selector(quitClicked)); let space = NSView(); space.setContentHuggingPriority(.defaultLow, for: .horizontal); footer.addArrangedSubview(space); quitButton.isBordered = false; quitButton.contentTintColor = muted; quitButton.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil); quitButton.imagePosition = .imageLeading; footer.addArrangedSubview(settingsButton); footer.addArrangedSubview(quitButton)
+        let quitButton = NSButton(title: "Quit", target: self, action: #selector(quitClicked)); let space = NSView(); space.setContentHuggingPriority(.defaultLow, for: .horizontal); footer.addArrangedSubview(space); footer.addArrangedSubview(settingsButton); quitButton.isBordered = false; quitButton.contentTintColor = muted; quitButton.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil); quitButton.imagePosition = .imageLeading; footer.addArrangedSubview(quitButton)
         for v in [title, picker, notice, scroll, footer] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v) }
         NSLayoutConstraint.activate([
             title.topAnchor.constraint(equalTo: topAnchor, constant: 16), title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16), title.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
@@ -746,7 +780,7 @@ func preview(_ path: String) {
     func capture(_ name: String, _ projects: [String: [String: Any]], _ selected: String?, _ unavailable: Bool = false, bottom: Bool = false) {
         let previousDetails = UserDefaults.standard.object(forKey: "glance.details.demo")
         defer { if let previousDetails { UserDefaults.standard.set(previousDetails, forKey: "glance.details.demo") } else { UserDefaults.standard.removeObject(forKey: "glance.details.demo") } }
-        let view = Overview(); let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false); window.title = "Glance fictional demo · visual self-test"; window.contentView = view
+        let view = Overview(dark: !CommandLine.arguments.contains("--light")); let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false); window.title = "Glance fictional demo · visual self-test"; window.contentView = view
         view.render(projects: projects, selected: selected, unavailable: unavailable); if name == "manage" { view.managing = true; view.lastSignature = nil; view.render(projects: projects, selected: selected, unavailable: unavailable) }; if name == "help" { view.openHelp() }; if name == "all-projects" { view.showAllProjects() }; if name == "details" || name == "details-bottom" || name == "details-middle" { UserDefaults.standard.set(true, forKey: "glance.details.demo"); view.lastSignature = nil; view.render(projects: projects, selected: selected, unavailable: unavailable) }; view.layoutSubtreeIfNeeded()
         if bottom { let distance = view.body.frame.height - view.scroll.contentSize.height; guard distance > 0 else { fputs("Long fixture did not create scrollable content\n", stderr); exit(2) }; view.scroll.contentView.scroll(to: NSPoint(x: 0, y: distance)); view.scroll.reflectScrolledClipView(view.scroll.contentView) }
         if name == "details-middle" { let distance = max(0, view.body.frame.height - view.scroll.contentSize.height); view.scroll.contentView.scroll(to: NSPoint(x: 0, y: distance * 0.45)); view.scroll.reflectScrolledClipView(view.scroll.contentView) }

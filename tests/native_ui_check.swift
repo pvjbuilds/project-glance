@@ -22,6 +22,16 @@ func runNativeChecks() {
     precondition(view.picker.numberOfItems == 2 && view.picker.itemArray.map { $0.representedObject as? String } == ["a", "b"])
     precondition(has("Child marker") && has("Parent  ·  Current"), "current branch did not expand or identify current")
     precondition(has("Checkpoint") && has("Next"), "field labels missing")
+    guard let toggle = descendants(view).compactMap({ $0 as? NSSwitch }).first else { fatalError("missing Dark mode switch") }
+    precondition(toggle.state == .on && view.effectiveAppearance.name == .darkAqua)
+    let darkBackground = view.layer!.backgroundColor
+    toggle.performClick(nil)
+    precondition(toggle.state == .off && view.effectiveAppearance.name == .aqua)
+    precondition(view.layer!.backgroundColor != darkBackground && has("Checkpoint A"))
+    let reopened = Overview()
+    precondition(reopened.effectiveAppearance.name == .aqua, "light preference was lost")
+    toggle.performClick(nil)
+    precondition(view.layer!.backgroundColor == darkBackground && Overview().effectiveAppearance.name == .darkAqua)
     precondition(has("0 of 1 milestones complete") && !has("Progress"), "milestone count missing or duplicated")
     precondition(!has("Linked chat · ≈1.0K tokens · Project total not measured"), "usage displayed outside Details")
     precondition(view.scroll.scrollerStyle == .legacy && view.scroll.bounds.width - view.scroll.contentSize.width >= 10, "scroll gutter is not reserved")

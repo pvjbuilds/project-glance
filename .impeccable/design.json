@@ -33,6 +33,6 @@
     }
   },
   "narrative": {
-    "overview": "Native light menu-bar popover with explicit project actions and a highlighted next step. See DESIGN.md."
+    "overview": "Native dark and light menu-bar popover with explicit project actions and a highlighted next step. See DESIGN.md."
   }
 }

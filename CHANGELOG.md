@@ -2,7 +2,7 @@
 
 ## 0.4.0 · 2026-12-18 · source prerelease
 
-- Redesigned the native popover with a light background, clear next action, project priorities, freshness and source details.
+- Redesigned the native popover with a persistent dark/light switch, clear next action, project priorities, freshness and source details.
 - Edit a project, pin it, disconnect a chat or undo recent edits directly from the menu bar.
 - Archive, complete and restore projects. Confirm deletion only inside Archive. Project files and conversations stay untouched.
 - Preserve omitted fields during assistant updates and retain up to five content revisions. Prevent stale updates to archived projects and reserve deleted IDs.

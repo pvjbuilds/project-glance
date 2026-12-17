@@ -118,4 +118,3 @@ func validateChecklist(_ payload: [String: Any]) throws {
     try visit(items, 1)
     if let current = payload["currentMilestoneID"] { guard let id = current as? String, pending.contains(id) else { throw StoreError("Current milestone must identify a pending item") } }
 }
-
