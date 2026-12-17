@@ -61,10 +61,10 @@ func adaptive(_ light: Int, _ dark: Int) -> NSColor {
         pigment(appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light)
     }
 }
-let muted = adaptive(0x546560, 0xA5BBB6)
-let ink = adaptive(0x182F2C, 0xECF5F0)
-let teal = adaptive(0x006B5C, 0x69E2C2)
-let rust = adaptive(0x9E401B, 0xFFAE79)
+let muted = adaptive(0x546560, 0xB2B2BA)
+let ink = adaptive(0x182F2C, 0xF3F3F5)
+let teal = adaptive(0x006B5C, 0x91BCFF)
+let rust = adaptive(0x9E401B, 0xFFB078)
 
 // Layer-backed fills are concrete CGColors. Resolve them again on every switch.
 final class InsetStack: NSStackView {
@@ -74,11 +74,22 @@ final class InsetStack: NSStackView {
     }
     func refreshFill() {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        layer?.backgroundColor = pigment(dark ? 0x203B37 : 0xE5F1EB).cgColor
+        layer?.backgroundColor = pigment(dark ? 0x171719 : 0xE5F1EB).cgColor
+    }
+}
+enum Layout {
+    static func choice(_ key: String) -> Int {
+        let n = UserDefaults.standard.object(forKey: key) as? Int ?? 1
+        return (0...2).contains(n) ? n : 1
+    }
+    static var text: CGFloat { [-1, 0, 2][choice("glance.text")] }
+    static var size: NSSize {
+        let index = choice("glance.size")
+        return NSSize(width: [426,456,510][index], height: [510,596,660][index])
     }
 }
 func label(_ text: String, size: CGFloat = 12, weight: NSFont.Weight = .regular, color: NSColor = ink) -> NSTextField {
-    let v = NSTextField(wrappingLabelWithString: text); v.font = .systemFont(ofSize: size, weight: weight); v.textColor = color; v.maximumNumberOfLines = 0; v.setContentCompressionResistancePriority(.required, for: .vertical); return v
+    let v = NSTextField(wrappingLabelWithString: text); v.font = .systemFont(ofSize: size + Layout.text, weight: weight); v.textColor = color; v.maximumNumberOfLines = 0; v.setContentCompressionResistancePriority(.required, for: .vertical); return v
 }
 func column(_ spacing: CGFloat = 8) -> NSStackView { let s = NSStackView(); s.orientation = .vertical; s.alignment = .leading; s.spacing = spacing; return s }
 func card() -> NSStackView { let s = InsetStack(); s.orientation = .vertical; s.alignment = .leading; s.spacing = 8; s.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12); s.wantsLayer = true; s.refreshFill(); s.layer?.cornerRadius = 10; s.layer?.borderColor = NSColor(white: 1, alpha: 0.1).cgColor; s.layer?.borderWidth = 1; return s }
@@ -147,6 +158,98 @@ final class PrimaryButton: NSButton {
 func writeSetupPrompt(_ prompt: String, to pasteboard: NSPasteboard) -> Bool { pasteboard.clearContents(); return pasteboard.setString(prompt, forType: .string) }
 
 final class TopClipView: NSClipView { override var isFlipped: Bool { true } }
+func rebound(_ view: NSView) {
+    guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+    let bounce = CASpringAnimation(keyPath: "transform")
+    bounce.fromValue = NSValue(caTransform3D: CATransform3DMakeScale(1.18, 0.60, 1))
+    bounce.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+    bounce.stiffness = 410
+    bounce.damping = 15
+    bounce.duration = bounce.settlingDuration
+    view.layer?.add(bounce, forKey: "rebound")
+}
+
+final class PowerButton: NSButton {
+    var confirmed: (() -> Void)?
+    private var keyboardHold = false
+    private var start: TimeInterval?
+    private let ring = CAShapeLayer()
+    private let duration = 1.2
+
+    init() {
+        super.init(frame: .zero)
+        identifier = NSUserInterfaceItemIdentifier("power")
+        title = ""
+        isBordered = false
+        image = NSImage(systemSymbolName: "power", accessibilityDescription: nil)
+        imagePosition = .imageOnly
+        contentTintColor = ink
+        wantsLayer = true
+        toolTip = "Hold for 1.2 seconds and release here to quit. Drag away to cancel."
+        setAccessibilityLabel("Quit Glance")
+        setAccessibilityHelp(toolTip)
+        widthAnchor.constraint(equalToConstant: 32).isActive = true
+        heightAnchor.constraint(equalToConstant: 32).isActive = true
+        ring.frame = CGRect(x: 0, y: 0, width: 32, height: 32)
+        ring.path = CGPath(ellipseIn: CGRect(x: 3, y: 3, width: 26, height: 26), transform: nil)
+        ring.fillColor = nil
+        ring.strokeColor = NSColor.systemRed.cgColor
+        ring.lineWidth = 2.5
+        ring.lineCap = .round
+        ring.strokeEnd = 0
+        layer?.addSublayer(ring)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override var acceptsFirstResponder: Bool { true }
+    private func begin(_ time: TimeInterval, keyboard: Bool = false) {
+        keyboardHold = keyboard
+        start = time
+        contentTintColor = .systemRed
+        let fill = CABasicAnimation(keyPath: "strokeEnd")
+        fill.fromValue = 0
+        fill.toValue = 1
+        fill.duration = duration
+        fill.timingFunction = CAMediaTimingFunction(name: .linear)
+        fill.fillMode = .forwards
+        fill.isRemovedOnCompletion = false
+        ring.add(fill, forKey: "hold")
+    }
+    func cancelHold() {
+        guard start != nil else { return }
+        start = nil
+        ring.removeAnimation(forKey: "hold")
+        contentTintColor = ink
+        rebound(self)
+    }
+    private func finish(_ time: TimeInterval) {
+        guard let start else { return }
+        let ready = time >= start + duration
+        cancelHold()
+        if ready { confirmed?() }
+    }
+    private func inside(_ event: NSEvent) -> Bool {
+        bounds.contains(convert(event.locationInWindow, from: nil))
+    }
+    override func mouseDown(with event: NSEvent) {
+        if inside(event) { begin(event.timestamp) }
+    }
+    override func mouseDragged(with event: NSEvent) {
+        if !inside(event) { cancelHold() }
+    }
+    override func mouseUp(with event: NSEvent) {
+        guard !keyboardHold else { cancelHold(); return }
+        if inside(event) { finish(event.timestamp) } else { cancelHold() }
+    }
+    override func keyDown(with event: NSEvent) {
+        guard event.keyCode == 49 else { cancelHold(); super.keyDown(with: event); return }
+        if !event.isARepeat && start == nil { begin(event.timestamp, keyboard: true) }
+    }
+    override func keyUp(with event: NSEvent) {
+        if event.keyCode == 49 && keyboardHold { finish(event.timestamp) }
+    }
+    override func resignFirstResponder() -> Bool { cancelHold(); return super.resignFirstResponder() }
+}
+
 final class Overview: NSView {
     var damaged = ""
     var boardAges: [String: NSTextField] = [:]
@@ -211,61 +314,137 @@ final class Overview: NSView {
     var priorScroll = NSPoint.zero; var helpContinue = false; var helpBoard = false; var nextExpanded = false
     var pickerHeight: NSLayoutConstraint!; var copyFeedback: NSTextField?; var ageLabel: NSTextField?
     var recoveredBackup = false; var helpMode = false; var onCopyPrompt: ((String) -> Bool)?; var lastProjects: [String: [String: Any]] = [:]; var lastSelected: String?; var lastUnavailable = false; var lastSignature: Data?; var lastDisplayedID: String?
-    var onSelect: ((String) -> Void)?; var onSettings: (() -> Void)?; var onQuit: (() -> Void)?; var onContext: (() -> Void)?
-    let darkMode = NSSwitch()
+    var onSelect: ((String) -> Void)?; var onQuit: (() -> Void)?; var onContext: (() -> Void)?
+    let darkMode = NSButton()
     private func applyAppearance(_ dark: Bool) {
         darkMode.state = dark ? .on : .off
+        darkMode.image = NSImage(systemSymbolName: dark ? "moon.stars.fill" : "sun.max.fill", accessibilityDescription: nil)
+        darkMode.toolTip = dark ? "Switch to light mode" : "Switch to dark mode"
+        darkMode.setAccessibilityLabel(darkMode.toolTip)
         appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         NSApp.appearance = appearance
-        layer?.backgroundColor = pigment(dark ? 0x101C1D : 0xF7F6F0).cgColor
+        layer?.backgroundColor = pigment(dark ? 0x000000 : 0xF7F6F0).cgColor
     }
     @objc func changeAppearance() {
         let dark = darkMode.state == .on
         UserDefaults.standard.set(dark, forKey: "glance.darkMode")
         applyAppearance(dark)
+        rebound(darkMode)
     }
     init(dark: Bool? = nil) {
-        super.init(frame: NSRect(x: 0, y: 0, width: 456, height: 596)); wantsLayer = true
-        applyAppearance(dark ?? (UserDefaults.standard.object(forKey: "glance.darkMode") as? Bool ?? true))
+        super.init(frame: NSRect(origin: .zero, size: Layout.size)); wantsLayer = true
         let title = NSStackView(); title.orientation = .horizontal; title.alignment = .centerY; title.spacing = 8
         let mark = NSImageView(); mark.image = NSImage(systemSymbolName: "square.stack.3d.up", accessibilityDescription: nil); mark.contentTintColor = teal; mark.widthAnchor.constraint(equalToConstant: 20).isActive = true; mark.heightAnchor.constraint(equalToConstant: 20).isActive = true; title.addArrangedSubview(mark); title.addArrangedSubview(label("Glance", size: 21, weight: .bold)); let spacer = NSView(); spacer.setContentHuggingPriority(.defaultLow, for: .horizontal); title.addArrangedSubview(spacer); let help = headerHelp; help.isBordered = false; help.contentTintColor = teal; help.title = "Help"; help.image = NSImage(systemSymbolName: "questionmark.circle", accessibilityDescription: nil); help.imagePosition = .imageLeading; help.target = self; help.action = #selector(openHelp); help.toolTip = "How to use Glance"; help.setAccessibilityLabel("Help"); title.addArrangedSubview(help)
         pickerHeight = picker.heightAnchor.constraint(equalToConstant: 26); pickerHeight.isActive = true
         picker.target = self; picker.action = #selector(selection); picker.controlSize = .large; picker.font = .systemFont(ofSize: 15, weight: .semibold)
-        scroll.contentView = TopClipView(); scroll.contentView.clipsToBounds = true; scroll.clipsToBounds = true; scroll.hasVerticalScroller = true; scroll.scrollerStyle = .legacy; scroll.autohidesScrollers = false; scroll.drawsBackground = false; scroll.borderType = .noBorder
+        scroll.contentView = TopClipView(); scroll.contentView.clipsToBounds = true; scroll.clipsToBounds = true; scroll.hasVerticalScroller = true; scroll.scrollerStyle = .overlay; scroll.autohidesScrollers = true; scroll.drawsBackground = false; scroll.borderType = .noBorder
         body.translatesAutoresizingMaskIntoConstraints = false; scroll.documentView = body
-        NSLayoutConstraint.activate([body.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor), body.topAnchor.constraint(equalTo: scroll.contentView.topAnchor), body.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor)])
+        NSLayoutConstraint.activate([body.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor), body.topAnchor.constraint(equalTo: scroll.contentView.topAnchor), body.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor, constant: -12)])
         let footer = NSStackView(); footer.orientation = .horizontal; footer.distribution = .fill; footer.spacing = 8
-        darkMode.controlSize = .small
+        darkMode.setButtonType(.pushOnPushOff)
+        darkMode.identifier = NSUserInterfaceItemIdentifier("theme")
+        darkMode.isBordered = false
+        darkMode.imagePosition = .imageOnly
+        darkMode.contentTintColor = teal
+        darkMode.wantsLayer = true
+        darkMode.widthAnchor.constraint(equalToConstant: 30).isActive = true
+        darkMode.heightAnchor.constraint(equalToConstant: 28).isActive = true
         darkMode.target = self
         darkMode.action = #selector(changeAppearance)
-        darkMode.setAccessibilityLabel("Dark mode")
-        darkMode.toolTip = "Use dark colors in Glance"
-        footer.addArrangedSubview(label("Dark mode", size: 12, weight: .medium))
-        footer.addArrangedSubview(darkMode)
+        title.insertArrangedSubview(darkMode, at: 3)
+        applyAppearance(dark ?? (UserDefaults.standard.object(forKey: "glance.darkMode") as? Bool ?? true))
         let settingsButton = NSButton(title: "Settings", target: self, action: #selector(settingsClicked)); settingsButton.isBordered = false; settingsButton.contentTintColor = muted; settingsButton.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil); settingsButton.imagePosition = .imageLeading
-        let quitButton = NSButton(title: "Quit", target: self, action: #selector(quitClicked)); let space = NSView(); space.setContentHuggingPriority(.defaultLow, for: .horizontal); footer.addArrangedSubview(space); footer.addArrangedSubview(settingsButton); quitButton.isBordered = false; quitButton.contentTintColor = muted; quitButton.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil); quitButton.imagePosition = .imageLeading; footer.addArrangedSubview(quitButton)
+        footer.addArrangedSubview(settingsButton)
+        let space = NSView()
+        space.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        footer.addArrangedSubview(space)
+        power.confirmed = { [weak self] in self?.onQuit?() }
+        footer.addArrangedSubview(power)
         for v in [title, picker, notice, scroll, footer] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v) }
         NSLayoutConstraint.activate([
             title.topAnchor.constraint(equalTo: topAnchor, constant: 16), title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16), title.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
             picker.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 12), picker.leadingAnchor.constraint(equalTo: title.leadingAnchor), picker.trailingAnchor.constraint(equalTo: title.trailingAnchor),
             notice.topAnchor.constraint(equalTo: picker.bottomAnchor, constant: 2), notice.leadingAnchor.constraint(equalTo: title.leadingAnchor), notice.trailingAnchor.constraint(equalTo: title.trailingAnchor), notice.heightAnchor.constraint(equalToConstant: 15),
-            scroll.topAnchor.constraint(equalTo: notice.bottomAnchor, constant: 4), scroll.leadingAnchor.constraint(equalTo: title.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: title.trailingAnchor), scroll.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -10),
-            footer.leadingAnchor.constraint(equalTo: title.leadingAnchor), footer.trailingAnchor.constraint(equalTo: title.trailingAnchor), footer.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16), footer.heightAnchor.constraint(equalToConstant: 27)
+            scroll.topAnchor.constraint(equalTo: notice.bottomAnchor, constant: 4), scroll.leadingAnchor.constraint(equalTo: title.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: title.trailingAnchor, constant: 12), scroll.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -10),
+            footer.leadingAnchor.constraint(equalTo: title.leadingAnchor), footer.trailingAnchor.constraint(equalTo: title.trailingAnchor), footer.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16), footer.heightAnchor.constraint(equalToConstant: 32)
         ])
     }
     required init?(coder: NSCoder) { fatalError() }
     @objc func selection() { allProjectsMode = false; lastSignature = nil; if let id = picker.selectedItem?.representedObject as? String { onSelect?(id) } }
     @objc func showAllProjects() { allProjectsMode = true; lastSignature = nil; render(projects: lastProjects, selected: lastSelected, unavailable: lastUnavailable) }
     @objc func selectProject(_ sender: NSButton) { guard let id = sender.identifier?.rawValue else { return }; allProjectsMode = false; lastSignature = nil; if let onSelect { onSelect(id) } else { render(projects: lastProjects, selected: id, unavailable: lastUnavailable) } }
-    @objc func settingsClicked() { onSettings?() }
-    @objc func quitClicked() { onQuit?() }
+    var preferences = false
+    var resize: ((NSSize) -> Void)?
+    var reveal: (() -> Void)?
+    var login: (() -> Void)?
+    @objc func settingsClicked() {
+        if preferences { closeHelp(); return }
+        preferences = true
+        openHelp()
+    }
+    @objc func adjust(_ control: NSSegmentedControl) {
+        guard let key = control.identifier?.rawValue else { return }
+        UserDefaults.standard.set(control.selectedSegment, forKey: key)
+        updateLayout()
+    }
+    @objc func resetLayout() {
+        for key in ["glance.size","glance.text"] { UserDefaults.standard.removeObject(forKey: key) }
+        updateLayout()
+    }
+    func updateLayout() {
+        if let resize { resize(Layout.size) } else { setFrameSize(Layout.size) }
+        showPreferences()
+    }
+    @objc func showFolder() { reveal?() }
+    @objc func toggleLogin() { login?(); showPreferences() }
+    func showPreferences() {
+        notice.stringValue = ""
+        body.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let group = column(13)
+        addFull(label("Settings", size: 23, weight: .bold), to: group)
+        for (title, key, choices) in [
+            ("Window size", "glance.size", ["Compact","Standard","Roomy"]),
+            ("Reading size", "glance.text", ["Smaller","Default","Larger"])
+        ] {
+            let block = column(6)
+            block.addArrangedSubview(label(title, size: 13, weight: .semibold))
+            let control = NSSegmentedControl(labels: choices, trackingMode: .selectOne, target: self, action: #selector(adjust(_:)))
+            control.identifier = NSUserInterfaceItemIdentifier(key)
+            control.setAccessibilityLabel(title)
+            control.selectedSegment = Layout.choice(key)
+            control.segmentDistribution = .fillEqually
+            addFull(control, to: block)
+            addFull(block, to: group)
+        }
+        let sample = card()
+        addFull(label("Reading preview", size: 13, weight: .semibold), to: sample)
+        addFull(label("Check the latest milestone and choose your next step."), to: sample)
+        addFull(sample, to: group)
+        group.addArrangedSubview(NSButton(title: "Reset layout", target: self, action: #selector(resetLayout)))
+        addFull(separator(), to: group)
+        let state = SMAppService.mainApp.status
+        let launch = NSButton(checkboxWithTitle: "Open Glance at login", target: self, action: #selector(toggleLogin))
+        launch.state = state == .enabled || state == .requiresApproval ? .on : .off
+        group.addArrangedSubview(launch)
+        if state == .requiresApproval { addFull(label("Approve Glance in System Settings → Login Items.", color: rust), to: group) }
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Development"
+        let tools = NSStackView()
+        tools.addArrangedSubview(NSButton(title: "Show data folder", target: self, action: #selector(showFolder)))
+        tools.addArrangedSubview(label("Glance " + version, color: muted))
+        group.addArrangedSubview(tools)
+        addFull(group, to: body)
+    }
+
+    let power = PowerButton()
     @objc func contextClicked() { onContext?() }
     @objc func openHelp() {
         priorScroll = scroll.contentView.bounds.origin; helpMode = true; picker.isHidden = true; pickerHeight.constant = 0
         headerHelp.title = "Back"; headerHelp.image = NSImage(systemSymbolName: "arrow.left", accessibilityDescription: nil); headerHelp.action = #selector(closeHelp); headerHelp.setAccessibilityLabel("Back to projects")
-        showHelp()
+        if preferences { showPreferences() } else { showHelp() }
+        scroll.contentView.scroll(to: .zero)
     }
     @objc func closeHelp() {
+        preferences = false
         helpMode = false; picker.isHidden = false; pickerHeight.constant = 26
         headerHelp.title = "Help"; headerHelp.image = NSImage(systemSymbolName: "questionmark.circle", accessibilityDescription: nil); headerHelp.action = #selector(openHelp); headerHelp.setAccessibilityLabel("Help")
         lastSignature = nil; render(projects: lastProjects, selected: lastSelected, unavailable: lastUnavailable); layoutSubtreeIfNeeded(); scroll.contentView.scroll(to: priorScroll); scroll.reflectScrolledClipView(scroll.contentView); window?.makeFirstResponder(headerHelp)
@@ -447,8 +626,8 @@ final class Overview: NSView {
         let next = (data["next"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Not provided"
         let nextGroup = card(); addFull(label("Next", size: 11, weight: .semibold, color: muted), to: nextGroup)
         let nextText = label(next, size: 13, weight: .medium); nextText.isSelectable = true; nextText.maximumNumberOfLines = nextExpanded ? 0 : 3; nextText.lineBreakMode = .byWordWrapping; addFull(nextText, to: nextGroup)
-        let storage = NSTextStorage(string: next, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium)])
-        let manager = NSLayoutManager(); let container = NSTextContainer(containerSize: NSSize(width: frame.width - 56 - NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) - 4, height: CGFloat.greatestFiniteMagnitude)); container.lineFragmentPadding = 0; manager.addTextContainer(container); storage.addLayoutManager(manager)
+        let storage = NSTextStorage(string: next, attributes: [.font: nextText.font!])
+        let manager = NSLayoutManager(); let container = NSTextContainer(containerSize: NSSize(width: frame.width - 56 - 4, height: CGFloat.greatestFiniteMagnitude)); container.lineFragmentPadding = 0; manager.addTextContainer(container); storage.addLayoutManager(manager)
         let glyphs = manager.glyphRange(for: container); var lines = 0; manager.enumerateLineFragments(forGlyphRange: glyphs) { _, _, _, _, _ in lines += 1 }
         if lines > 3 { let button = NSButton(title: nextExpanded ? "Show less" : "Show full", target: self, action: #selector(toggleNext)); button.setAccessibilityLabel(nextExpanded ? "Show less of next action" : "Show full next action"); nextGroup.addArrangedSubview(button) }
         addFull(nextGroup, to: overview)
@@ -610,8 +789,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         NSApp.setActivationPolicy(.accessory); let menu = NSMenu(); let item = NSMenuItem(); menu.addItem(item); let sub = NSMenu(); sub.addItem(withTitle: "Quit Glance", action: #selector(quit), keyEquivalent: "q"); item.submenu = sub; NSApp.mainMenu = menu
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength); status.button?.image = NSImage(systemSymbolName: "square.stack.3d.up", accessibilityDescription: "Glance"); status.button?.image?.isTemplate = true; status.button?.toolTip = "Glance"; status.button?.setAccessibilityLabel("Glance"); status.button?.target = self; status.button?.action = #selector(toggle)
         let controller = NSViewController(); controller.view = overview; popover.contentViewController = controller; popover.contentSize = overview.frame.size; popover.behavior = .transient; popover.delegate = self
+        overview.resize = { [weak self] size in self?.popover.contentSize = size }
+        overview.reveal = { [weak self] in
+            if let root = self?.root { NSWorkspace.shared.activateFileViewerSelecting([root]) }
+        }
+        overview.login = {
+            do {
+                let service = SMAppService.mainApp
+                if service.status == .enabled || service.status == .requiresApproval { try service.unregister() }
+                else { try service.register() }
+            } catch { NSAlert(error: error).runModal() }
+        }
         overview.onManage = { [weak self] in self?.manage($0, $1, $2) }
-        overview.onSelect = { [weak self] id in self?.selected = id; UserDefaults.standard.set(id, forKey: "selectedProject"); self?.redraw() }; overview.onQuit = { NSApp.terminate(nil) }; overview.onSettings = { [weak self] in self?.settings() }; overview.onCopyPrompt = { prompt in return writeSetupPrompt(prompt, to: NSPasteboard.general) }; overview.onContext = { [weak self] in self?.openContext() }
+        overview.onSelect = { [weak self] id in self?.selected = id; UserDefaults.standard.set(id, forKey: "selectedProject"); self?.redraw() }; overview.onQuit = { NSApp.terminate(nil) }; overview.onCopyPrompt = { prompt in return writeSetupPrompt(prompt, to: NSPasteboard.general) }; overview.onContext = { [weak self] in self?.openContext() }
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(wake), name: NSWorkspace.didWakeNotification, object: nil)
         refresh(); watch(); timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.refresh() }; if CommandLine.arguments.contains("--show") { DispatchQueue.main.async { [weak self] in self?.showPopover() } }
     }
@@ -633,7 +823,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
            button.bounds.contains(button.convert(event.locationInWindow, from: nil)) { return }
         popover.performClose(nil)
     }
-    func popoverWillClose(_ notification: Notification) { removeMouseMonitors() }
+    func popoverWillClose(_ notification: Notification) { overview.power.cancelHold(); removeMouseMonitors() }
     func popoverDidClose(_ notification: Notification) { removeMouseMonitors() }
     func applicationWillTerminate(_ notification: Notification) { removeMouseMonitors() }
     func removeMouseMonitors() {
@@ -761,10 +951,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         guard let id = overview.picker.selectedItem?.representedObject as? String, let data = cached[id]?["status"] as? [String: Any], let raw = data["contextURL"] as? String, let url = URL(string: raw), let scheme = url.scheme?.lowercased(), ["file", "http", "https", "codex"].contains(scheme) else { let alert = NSAlert(); alert.messageText = "No supported context link"; alert.runModal(); return }
         if scheme == "file" { NSWorkspace.shared.activateFileViewerSelecting([url]) } else { NSWorkspace.shared.open(url) }
     }
-    func settings() {
-        let alert = NSAlert(); alert.messageText = "Glance settings"; alert.informativeText = "Store: \(root.path)\nVersion: \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown")"; alert.addButton(withTitle: "Done"); alert.addButton(withTitle: "Reveal Store"); alert.addButton(withTitle: SMAppService.mainApp.status == .enabled ? "Turn Off Open at Login" : "Turn On Open at Login")
-        let result = alert.runModal(); if result == .alertSecondButtonReturn { NSWorkspace.shared.activateFileViewerSelecting([root]) }; if result == .alertThirdButtonReturn { do { if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() } } catch { let failure = NSAlert(error: error); failure.runModal() } }
-    }
+
 }
 
 func preview(_ path: String) {
@@ -781,7 +968,7 @@ func preview(_ path: String) {
         let previousDetails = UserDefaults.standard.object(forKey: "glance.details.demo")
         defer { if let previousDetails { UserDefaults.standard.set(previousDetails, forKey: "glance.details.demo") } else { UserDefaults.standard.removeObject(forKey: "glance.details.demo") } }
         let view = Overview(dark: !CommandLine.arguments.contains("--light")); let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false); window.title = "Glance fictional demo · visual self-test"; window.contentView = view
-        view.render(projects: projects, selected: selected, unavailable: unavailable); if name == "manage" { view.managing = true; view.lastSignature = nil; view.render(projects: projects, selected: selected, unavailable: unavailable) }; if name == "help" { view.openHelp() }; if name == "all-projects" { view.showAllProjects() }; if name == "details" || name == "details-bottom" || name == "details-middle" { UserDefaults.standard.set(true, forKey: "glance.details.demo"); view.lastSignature = nil; view.render(projects: projects, selected: selected, unavailable: unavailable) }; view.layoutSubtreeIfNeeded()
+        view.render(projects: projects, selected: selected, unavailable: unavailable); if name == "manage" { view.managing = true; view.lastSignature = nil; view.render(projects: projects, selected: selected, unavailable: unavailable) }; if name == "help" { view.openHelp() }; if name == "settings" { view.settingsClicked() }; if name == "all-projects" { view.showAllProjects() }; if name == "details" || name == "details-bottom" || name == "details-middle" { UserDefaults.standard.set(true, forKey: "glance.details.demo"); view.lastSignature = nil; view.render(projects: projects, selected: selected, unavailable: unavailable) }; view.layoutSubtreeIfNeeded()
         if bottom { let distance = view.body.frame.height - view.scroll.contentSize.height; guard distance > 0 else { fputs("Long fixture did not create scrollable content\n", stderr); exit(2) }; view.scroll.contentView.scroll(to: NSPoint(x: 0, y: distance)); view.scroll.reflectScrolledClipView(view.scroll.contentView) }
         if name == "details-middle" { let distance = max(0, view.body.frame.height - view.scroll.contentSize.height); view.scroll.contentView.scroll(to: NSPoint(x: 0, y: distance * 0.45)); view.scroll.reflectScrolledClipView(view.scroll.contentView) }
         window.orderFront(nil); window.display(); RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25)); view.displayIfNeeded()
@@ -806,6 +993,7 @@ func preview(_ path: String) {
     var legacy = payload; legacy.removeValue(forKey: "checklist"); legacy.removeValue(forKey: "currentMilestoneID"); if caseName == nil || caseName == "legacy" { capture("legacy", ["demo":["id":"demo", "status":legacy, "updatedAt":now]], "demo") }
     if caseName == nil || caseName == "empty" { capture("empty", [:], nil) }
     if caseName == "manage" { capture("manage", ["demo":["id":"demo", "status":healthPayload, "updatedAt":now, "sessions":["assistant-example"]]], "demo") }
+    if caseName == "settings" { capture("settings", [:], nil) }
     if caseName == "help" { capture("help", [:], nil) }
     var invalid = payload; invalid["checklist"] = [["id":"broken", "title":"Unknown", "done":1]]; if caseName == nil || caseName == "invalid" { capture("invalid", ["demo":["id":"demo", "status":invalid, "updatedAt":now]], "demo") }
     var long = payload; long["next"] = String(repeating:"Review this next action carefully before proceeding. ", count: 10); long["goal"] = String(repeating:"A longer fictional goal for testing wrapping. ", count: 8); long.removeValue(forKey: "currentMilestoneID"); long["checklist"] = (1...12).map { ["id":"item-\($0)", "title":"Milestone \($0) with a longer description for scrolling", "done":false] as [String : Any] }; if caseName == nil || caseName == "long" { capture("long", ["demo":["id":"demo", "status":long, "updatedAt":now]], "demo") }; if caseName == nil || caseName == "long-bottom" { capture("long-bottom", ["demo":["id":"demo", "status":long, "updatedAt":now]], "demo", bottom: true) }

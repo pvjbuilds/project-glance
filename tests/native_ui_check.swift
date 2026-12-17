@@ -22,7 +22,27 @@ func runNativeChecks() {
     precondition(view.picker.numberOfItems == 2 && view.picker.itemArray.map { $0.representedObject as? String } == ["a", "b"])
     precondition(has("Child marker") && has("Parent  ·  Current"), "current branch did not expand or identify current")
     precondition(has("Checkpoint") && has("Next"), "field labels missing")
-    guard let toggle = descendants(view).compactMap({ $0 as? NSSwitch }).first else { fatalError("missing Dark mode switch") }
+    // Verify hold and release at the native event boundary.
+    guard let power = descendants(view).compactMap({ $0 as? NSButton }).first(where: { $0.identifier?.rawValue == "power" }) else { fatalError("Missing hold-to-quit") }
+    var exits = 0
+    view.onQuit = { exits += 1 }
+    func send(_ type: NSEvent.EventType, _ time: Double, outside: Bool = false) {
+        let point = power.convert(NSPoint(x: outside ? -5 : power.bounds.midX, y: power.bounds.midY), to: nil)
+        let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: time, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        window.sendEvent(event)
+    }
+    send(.leftMouseDown, 1); send(.leftMouseUp, 2.19)
+    send(.leftMouseDown, 3); send(.leftMouseUp, 5, outside: true)
+    send(.leftMouseDown, 6); send(.leftMouseDragged, 7.3, outside: true); send(.leftMouseUp, 8)
+    send(.leftMouseDown, 9)
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.3))
+    precondition(exits == 0)
+    send(.leftMouseUp, 10.2)
+    send(.leftMouseDown, 11)
+    power.keyUp(with: NSEvent.keyEvent(with: .keyUp, location: .zero, modifierFlags: [], timestamp: 13, windowNumber: window.windowNumber, context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49)!)
+    send(.leftMouseUp, 14, outside: true)
+    precondition(exits == 1)
+    guard let toggle = descendants(view).compactMap({ $0 as? NSButton }).first(where: { $0.identifier?.rawValue == "theme" }) else { fatalError("missing Dark mode switch") }
     precondition(toggle.state == .on && view.effectiveAppearance.name == .darkAqua)
     let darkBackground = view.layer!.backgroundColor
     toggle.performClick(nil)
@@ -34,13 +54,27 @@ func runNativeChecks() {
     precondition(view.layer!.backgroundColor == darkBackground && Overview().effectiveAppearance.name == .darkAqua)
     precondition(has("0 of 1 milestones complete") && !has("Progress"), "milestone count missing or duplicated")
     precondition(!has("Linked chat · ≈1.0K tokens · Project total not measured"), "usage displayed outside Details")
-    precondition(view.scroll.scrollerStyle == .legacy && view.scroll.bounds.width - view.scroll.contentSize.width >= 10, "scroll gutter is not reserved")
+    precondition(view.scroll.scrollerStyle == .overlay && view.scroll.autohidesScrollers, "permanent gutter")
     guard let allProjects = descendants(view).compactMap({ $0 as? NSButton }).first(where: { $0.title == "All projects" }) else { fatalError("all projects action missing") }
     allProjects.performClick(nil); precondition(has("Checkpoint A") && has("Checkpoint B"), "all projects did not show both checkpoints")
     guard let projectButton = descendants(view.body).compactMap({ $0 as? NSButton }).first(where: { $0.identifier?.rawValue == "a" }) else { fatalError("project selection missing") }; projectButton.performClick(nil); precondition(has("Child marker"), "project selection did not open selected project")
     func button(_ title: String) -> NSButton? {
         descendants(view).compactMap { $0 as? NSButton }.first { $0.title == title }
     }
+    button("Settings")!.performClick(nil)
+    let controls = descendants(view.body).compactMap { $0 as? NSSegmentedControl }
+    precondition(controls.count == 2 && button("Reset layout") != nil)
+    for control in controls {
+        control.selectedSegment = 2
+        control.sendAction(control.action, to: control.target)
+    }
+    let expanded = Overview()
+    precondition(expanded.frame.width > 456)
+    expanded.render(projects:["a":projectA], selected:"a", unavailable:false)
+    precondition(descendants(expanded.body).compactMap { $0 as? NSTextField }.first { $0.stringValue == "Child marker" }!.font!.pointSize > 12)
+    button("Reset layout")!.performClick(nil)
+    button("Back")!.performClick(nil)
+    precondition(has("Checkpoint A"))
     var archivedProject = projectA
     archivedProject["archived"] = "archived"
     view.render(projects:["a":archivedProject,"b":projectB], selected:"a", unavailable:false)
@@ -249,6 +283,6 @@ func runNativeChecks() {
     delegate.showPopover(); assertMonitorsReady("show before termination"); delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
     precondition(delegate.localMouseMonitor == nil && delegate.globalMouseMonitor == nil, "termination did not clean up")
     delegate.popover.performClose(nil)
-    let icon = delegate.status.button!.image!; precondition(icon.size.width > 0 && icon.size.width <= 20); print("Native checks passed: edit, archive, cancel, delete, stable identity, current default, collapse, refresh, project switch, expansion, invalid/legacy and icon target/size.")
+    let icon = delegate.status.button!.image!; precondition(icon.size.width > 0 && icon.size.width <= 20); print("Native checks passed: power gesture, theme, layout, edit, archive, cancel, delete, stable identity, current default, collapse, refresh, project switch, expansion, invalid/legacy and icon target/size.")
     window.orderOut(nil); NSStatusBar.system.removeStatusItem(delegate.status); testDefaults.removePersistentDomain(forName: testDomain)
 }
