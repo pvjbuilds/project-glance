@@ -28,6 +28,23 @@ func runNativeChecks() {
     guard let allProjects = descendants(view).compactMap({ $0 as? NSButton }).first(where: { $0.title == "All projects" }) else { fatalError("all projects action missing") }
     allProjects.performClick(nil); precondition(has("Checkpoint A") && has("Checkpoint B"), "all projects did not show both checkpoints")
     guard let projectButton = descendants(view.body).compactMap({ $0 as? NSButton }).first(where: { $0.identifier?.rawValue == "a" }) else { fatalError("project selection missing") }; projectButton.performClick(nil); precondition(has("Child marker"), "project selection did not open selected project")
+    func button(_ title: String) -> NSButton? {
+        descendants(view).compactMap { $0 as? NSButton }.first { $0.title == title }
+    }
+    var archivedProject = projectA
+    archivedProject["archived"] = "archived"
+    view.render(projects:["a":archivedProject], selected:"a", unavailable:false)
+    precondition(view.picker.numberOfItems == 0 && button("Archive (1)") != nil, "last archived project unreachable")
+    button("Archive (1)")!.performClick(nil)
+    precondition(button("Restore") != nil && button("Delete…") != nil)
+    button("Active")!.performClick(nil)
+    view.render(projects:["a":projectA,"b":projectB], selected:"a", unavailable:false)
+    descendants(view.body).compactMap { $0 as? NSButton }.first { $0.identifier?.rawValue == "a" }!.performClick(nil)
+    view.render(projects:["a":projectA,"b":projectB], selected:"a", unavailable:false)
+    precondition(button("Edit") != nil && button("Manage") != nil)
+    view.render(projects:["a":projectA], selected:"a", unavailable:true)
+    precondition(button("Edit")?.isEnabled != true && button("Manage")?.isEnabled != true)
+    view.render(projects:["a":projectA,"b":projectB], selected:"a", unavailable:false)
     let pasteboard = NSPasteboard(name: NSPasteboard.Name("glance-test-" + UUID().uuidString)); defer { pasteboard.releaseGlobally() }
     let expected = "Add this project to Glance. Read the Glance agent guide at \"\(Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/AgentGuide.md").path)\", use the updater at \"\(Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/glance-store").path)\", and ask if the project identity is unclear. Add only this project and confirm the saved result."
     precondition(writeSetupPrompt(view.addProjectPrompt(), to: pasteboard) && pasteboard.string(forType: .string) == expected, "actual pasteboard prompt differs")
@@ -81,7 +98,7 @@ func runNativeChecks() {
     view.render(projects:["a":long], selected:"a", unavailable:false); view.layoutSubtreeIfNeeded(); let maxScroll = view.body.frame.height - view.scroll.contentSize.height; precondition(maxScroll > 20); view.scroll.contentView.scroll(to:NSPoint(x:0,y:20)); let offset = view.scroll.contentView.bounds.origin.y
     view.render(projects:["a":long], selected:"a", unavailable:false); precondition(view.scroll.contentView.bounds.origin.y == offset, "unchanged refresh moved scroll")
     var aged = projectA; aged["updatedAt"] = "2000-01-01T00:00:00Z"; view.render(projects:["a":aged], selected:"a", unavailable:true)
-    precondition(view.ageLabel!.textColor == .systemOrange && view.notice.stringValue.contains("Unavailable"), "stale or unavailable warning missing")
+    precondition(view.ageLabel!.textColor == rust && view.ageLabel!.stringValue.contains("stale") && view.notice.stringValue.contains("Unavailable"), "stale or unavailable warning missing")
     aged["updatedAt"] = "2999-01-01T00:00:00Z"; view.render(projects:["a":aged], selected:"a", unavailable:false)
     precondition(view.ageLabel!.stringValue.contains("Clock mismatch"), "future date warning missing")
     aged["updatedAt"] = "invalid"; view.render(projects:["a":aged], selected:"a", unavailable:false)
@@ -111,6 +128,29 @@ func runNativeChecks() {
     precondition(delegate.usingBackup && delegate.unavailable && delegate.cached["a"] != nil, "valid backup not displayed"); precondition((try! Data(contentsOf: root.appendingPathComponent("store.json"))) == broken, "viewer changed corrupt primary")
     try! backup.write(to: root.appendingPathComponent("store.json")); delegate.wake()
     precondition(!delegate.unavailable && !delegate.usingBackup && delegate.cached["a"] != nil && delegate.watcher != nil, "simulated wake did not reload and attach watcher")
+    let writer = ProjectWriter(executable: URL(fileURLWithPath: CommandLine.arguments.last!), root: root)
+    var badRecord = validRecord
+    badRecord["id"] = "broken"
+    badRecord["request"] = "broken-request"
+    badRecord["status"] = ["goal":"Missing other fields"]
+    try! JSONSerialization.data(withJSONObject: ["schema":1, "projects":["a":validRecord, "broken":badRecord]]).write(to: root.appendingPathComponent("store.json"))
+    let partial = AppDelegate()
+    partial.refresh()
+    precondition(partial.unavailable && !partial.usingBackup && partial.cached.count == 1 && partial.overview.notice.stringValue.contains("broken"), "damaged project hid valid project")
+    try! backup.write(to: root.appendingPathComponent("store.json"))
+    let editor = ProjectEditor(projectA["status"] as! [String: Any])
+    precondition(editor.changes().isEmpty)
+    editor.inputs["name"]!.stringValue = "Renamed"
+    precondition(editor.changes().count == 1)
+    try! writer.save("a", record: validRecord, action: "edit", changes: editor.changes())
+    delegate.refresh()
+    precondition(delegate.overview.picker.title == "Renamed")
+    try! writer.save("a", record: delegate.cached["a"]!, action: "archive")
+    delegate.refresh()
+    precondition(delegate.overview.picker.numberOfItems == 0)
+    try! writer.save("a", record: delegate.cached["a"]!, action: "restore")
+    delegate.refresh()
+    precondition(delegate.overview.picker.title == "Renamed")
     var corruptStatus = validRecord; var corruptFields = corruptStatus["status"] as! [String: Any]; corruptFields["checkpointClosure"] = ["state":"complete", "finishCondition":"No evidence"]; corruptStatus["status"] = corruptFields
     try! JSONSerialization.data(withJSONObject: ["schema":2, "projects":["a":corruptStatus]]).write(to: root.appendingPathComponent("store.json"))
     func waitFor(_ condition: () -> Bool) -> Bool {

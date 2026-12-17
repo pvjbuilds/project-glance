@@ -2,7 +2,7 @@
 """Kill disposable instrumented recovery writers at four boundaries."""
 import hashlib, json, os, pathlib, signal, subprocess, tempfile, time
 base = pathlib.Path(__file__).resolve().parents[1]
-src = (base/'Sources/Store.swift').read_text()
+src = (base/'Sources/Model.swift').read_text() + (base/'Sources/Store.swift').read_text()
 src = src.replace('struct StoreError:', 'func testStop(_ point: String) { if ProcessInfo.processInfo.environment["GLANCE_RECOVERY_STOP"] == point { raise(SIGSTOP) } }\nstruct StoreError:', 1)
 src = src.replace('            try durableReplace(primaryData, archive)', '            testStop("before-archive")\n            try durableReplace(primaryData, archive)\n            testStop("after-archive")', 1)
 src = src.replace('        try durableReplace(bytes, storeURL)', '        testStop("before-primary")\n        try durableReplace(bytes, storeURL)', 1)

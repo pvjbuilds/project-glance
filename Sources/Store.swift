@@ -3,19 +3,9 @@ import Darwin
 import CoreFoundation
 import CryptoKit
 
-// JSON integers only; reject booleans, floating-point encodings and unsafe versions.
-func strictInteger(_ raw: Any?, max: Int = 9_007_199_254_740_990) -> Int? {
-    guard let n = raw as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(),
-          ["c", "s", "i", "l", "q", "C", "S", "I", "L", "Q"].contains(String(cString: n.objCType)),
-          let value = n as? Int, value >= 0, value <= max else { return nil }
-    return value
-}
-
-struct StoreError: Error, CustomStringConvertible { let description: String; init(_ s: String) { description = s } }
 var replacementOccurred = false
 let fm = FileManager.default
 func fail(_ s: String) -> Never { fputs("\(s)\n", stderr); exit(1) }
-func valid(_ s: String) -> Bool { !s.isEmpty && s.count <= 80 && s.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil }
 func readObject(_ url: URL) throws -> [String: Any] {
     let data = try Data(contentsOf: url)
     guard let o = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw StoreError("Invalid JSON object: \(url.lastPathComponent)") }; return o
@@ -47,20 +37,6 @@ func durableReplace(_ data: Data, _ url: URL) throws {
     defer { close(dfd) }
     guard fsync(dfd) == 0 else { throw StoreError("Cannot sync store directory (errno \(errno))") }
 }
-func validateStore(_ store: [String: Any]) throws {
-    guard let schema = strictInteger(store["schema"]), [1, 2].contains(schema), let projects = store["projects"] as? [String: [String: Any]] else { throw StoreError("Invalid store envelope") }
-    if schema == 2 { guard let generation = store["generation"] as? String, UUID(uuidString: generation) != nil else { throw StoreError("Invalid store generation") } }
-    var requests = Set<String>()
-    for (id, record) in projects {
-        guard valid(id), record["id"] as? String == id, strictInteger(record["schema"]) == 1,
-              let request = record["request"] as? String, valid(request), requests.insert(request).inserted,
-              let version = strictInteger(record["version"]), version >= 1,
-              let sessions = record["sessions"] as? [String], !sessions.isEmpty, Set(sessions).count == sessions.count, sessions.allSatisfy(valid),
-              let status = record["status"] as? [String: Any] else { throw StoreError("Invalid project record: \(id)") }
-        _ = try text(status, "goal"); _ = try text(status, "checkpoint"); _ = try text(status, "status"); try validateChecklist(status)
-        if let updater = record["updatedBySession"] { guard let updater = updater as? String, valid(updater), sessions.contains(updater) else { throw StoreError("Invalid updater session: \(id)") } }
-    }
-}
 func save(_ object: [String: Any], _ url: URL) throws {
     try validateStore(object)
     let data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
@@ -73,66 +49,6 @@ func save(_ object: [String: Any], _ url: URL) throws {
     }
     try durableReplace(data, url)
 }
-func text(_ o: [String: Any], _ key: String) throws -> String {
-    guard let value = o[key] as? String, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw StoreError("Missing field: \(key)") }; return value
-}
-func validateUsage(_ raw: Any, scopes: Set<String>) throws {
-    guard let u = raw as? [String: Any], let n = u["estimate"] as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue.isFinite, n.doubleValue >= 0, n.doubleValue <= 9_007_199_254_740_991, n.doubleValue.rounded(.towardZero) == n.doubleValue else { throw StoreError("Invalid token estimate") }
-    guard try text(u, "source").count <= 2000, try text(u, "coverage").count <= 2000 else { throw StoreError("Usage metadata too long") }
-    if let scope = u["scope"] { guard let v = scope as? String, scopes.contains(v) else { throw StoreError("Invalid usage scope") } }
-    if let asOf = u["asOf"] { guard let v = asOf as? String, !v.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw StoreError("Invalid usage date") } }
-}
-func validateHealth(_ payload: [String: Any]) throws {
-    guard let raw = payload["health"] else { return }
-    guard let health = raw as? [String: Any], let state = health["state"] as? String,
-          ["moving", "waiting-on-you", "blocked", "parked", "needs-scoping", "checkpoint-complete"].contains(state),
-          let reason = health["reason"] as? String, !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, reason.count <= 2000 else { throw StoreError("Invalid health: supply a supported state and nonempty reason (up to 2000 characters)") }
-}
-func validateExtras(_ payload: [String: Any]) throws {
-    if let raw = payload["externalWait"] {
-        guard let v = raw as? [String: Any] else { throw StoreError("Invalid external wait") }
-        for key in ["reason", "source"] { guard let value = v[key] as? String, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, value.count <= 2000 else { throw StoreError("External wait needs reason and source") } }
-    }
-    if let raw = payload["recurring"] {
-        guard let v = raw as? [String: Any] else { throw StoreError("Invalid recurring cycle") }
-        for key in ["current", "source"] { guard let value = v[key] as? String, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, value.count <= 2000 else { throw StoreError("Recurring cycle needs current and source") } }
-        for key in ["last", "next"] { if let value = v[key] { guard let text = value as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.count <= 2000 else { throw StoreError("Invalid recurring cycle field") } } }
-    }
-    if let raw = payload["effortRange"] {
-        guard let v = raw as? [String: Any], let min = strictInteger(v["min"]), let max = strictInteger(v["max"]), min <= max,
-              let unit = v["unit"] as? String, ["minutes", "hours", "days"].contains(unit),
-              let source = v["source"] as? String, !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let coverage = v["coverage"] as? String, !coverage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, source.count <= 2000, coverage.count <= 2000 else { throw StoreError("Invalid effort range") }
-    }
-    if let raw = payload["checkpointClosure"] {
-        guard let value = raw as? [String: Any], let state = value["state"] as? String, ["open", "complete"].contains(state), let condition = value["finishCondition"] as? String, !condition.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, condition.count <= 2000 else { throw StoreError("Invalid checkpoint closure") }
-        if state == "complete" { guard let evidence = value["evidence"] as? String, !evidence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, evidence.count <= 2000 else { throw StoreError("Completed checkpoint needs evidence") } }
-        if let evidence = value["evidence"] { guard let evidence = evidence as? String, evidence.count <= 2000 else { throw StoreError("Invalid checkpoint evidence") } }
-    }
-}
-func validateChecklist(_ payload: [String: Any]) throws {
-    try validateExtras(payload)
-    try validateHealth(payload)
-    if let usage = payload["tokenUsage"] { try validateUsage(usage, scopes: ["project", "linked-chat"]) }
-    guard let raw = payload["checklist"] else { if payload["currentMilestoneID"] != nil { throw StoreError("Current milestone requires a checklist") }; return }
-    guard let items = raw as? [[String: Any]] else { throw StoreError("Invalid checklist: expected an array") }
-    var ids = Set<String>(), pending = Set<String>(), count = 0
-    func visit(_ nodes: [[String: Any]], _ depth: Int) throws {
-        guard depth <= 4 else { throw StoreError("Checklist is too deeply nested") }
-        for item in nodes {
-            count += 1; guard count <= 200 else { throw StoreError("Checklist has too many items") }
-            guard let id = item["id"] as? String, valid(id), ids.insert(id).inserted,
-                  let title = item["title"] as? String, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  let done = item["done"] as? NSNumber, CFGetTypeID(done) == CFBooleanGetTypeID() else { throw StoreError("Invalid checklist item") }
-            if !done.boolValue { pending.insert(id) }
-            if let usage = item["tokenUsage"] { try validateUsage(usage, scopes: ["task"]) }
-            if let rawChildren = item["children"] { guard let children = rawChildren as? [[String: Any]] else { throw StoreError("Invalid checklist children") }; if done.boolValue && children.contains(where: { ($0["done"] as? NSNumber)?.boolValue == false }) { throw StoreError("Completed item has pending child") }; if !children.isEmpty { try visit(children, depth + 1) } }
-        }
-    }
-    try visit(items, 1)
-    if let current = payload["currentMilestoneID"] { guard let id = current as? String, pending.contains(id) else { throw StoreError("Current milestone must identify a pending item") } }
-}
-
 func run() throws {
     var args = Array(CommandLine.arguments.dropFirst())
     var root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("ProjectOverview", isDirectory: true)
@@ -141,7 +57,7 @@ func run() throws {
         root = URL(fileURLWithPath: args[1], isDirectory: true); args.removeFirst(2)
     }
     args.insert(root.path, at: 0)
-    guard args.count >= 2 else { throw StoreError("Usage: glance-store [--store DIRECTORY] list | enroll ID REQUEST SESSION JSON | connect ID SESSION | update ID SESSION VERSION JSON") }
+    guard args.count >= 2 else { throw StoreError("Usage: glance-store [--store DIRECTORY] list | enroll ID REQUEST SESSION JSON | connect ID SESSION | update ID SESSION VERSION JSON | manage ID VERSION ACTION [ARG] | migrate | recover ...") }
     let command = args[1]
     let storeURL = root.appendingPathComponent("store.json")
     // Atomic replacement means this reads one complete primary snapshot without
@@ -199,6 +115,7 @@ func run() throws {
     func commit() throws { store["projects"] = projects; try save(store, storeURL) }
     if command == "enroll" {
         guard args.count == 6, valid(args[3]), valid(args[4]) else { throw StoreError("Usage: enroll ID REQUEST SESSION JSON") }
+        guard !(store["retiredIDs"] as? [String] ?? []).contains(id) else { throw StoreError("Deleted ID. Choose a new project ID.") }
         let request = args[3], session = args[4]
         if let existing = projects[id] {
             guard existing["request"] as? String == request else { throw StoreError("Project ID already exists") }
@@ -211,7 +128,77 @@ func run() throws {
         try commit(); print("enrolled: \(id)"); return
     }
     guard var record = projects[id] else { throw StoreError("Project not enrolled") }
-    guard strictInteger(record["schema"]) == 1, record["id"] as? String == id, let version = strictInteger(record["version"]), var sessions = record["sessions"] as? [String] else { throw StoreError("Invalid project record") }
+    guard [1, 2].contains(strictInteger(record["schema"]) ?? 0), record["id"] as? String == id, let version = strictInteger(record["version"]), var sessions = record["sessions"] as? [String] else { throw StoreError("Invalid project record") }
+    let expectedToken = schema == 2 ? (store["generation"] as! String) + ":" + String(version) : String(version)
+    func applyChanges(_ changes: [String: Any], session: String?) throws {
+        var fields = record["status"] as! [String: Any]
+        for (key, value) in changes {
+            if value is NSNull {
+                guard session == nil else { throw StoreError("Use edit to clear an optional field") }
+                fields.removeValue(forKey: key)
+            } else {
+                fields[key] = value
+            }
+        }
+        try validateFields(fields)
+        var history = record["history"] as? [[String: Any]] ?? []
+        history.append(record.filter { ["status", "updatedAt", "updatedBySession", "manual", "formerSaver"].contains($0.key) })
+        record["history"] = Array(history.suffix(5))
+        record["status"] = fields
+        if session != nil || changes.keys.contains(where: { $0 != "name" }) {
+            record["updatedAt"] = ISO8601DateFormatter().string(from: Date())
+            record["updatedBySession"] = session
+            record["manual"] = session == nil
+            record.removeValue(forKey: "formerSaver")
+        }
+    }
+    let archived = record["archived"] != nil
+    guard !archived || command == "manage" else { throw StoreError("Restore the project before continuing") }
+    if command == "manage" {
+        guard args.count >= 5, args[3] == expectedToken else { throw StoreError("Version conflict. Refresh and review your changes.") }
+        let action = args[4]
+        guard archived == ["restore", "delete"].contains(action) else { throw StoreError("Action unavailable for this project state") }
+        switch action {
+        case "pin", "unpin", "archive", "complete", "restore":
+            guard args.count == 5 else { throw StoreError("Unexpected arguments") }
+            switch action {
+            case "pin", "unpin": record["pinned"] = action == "pin"
+            case "restore": record.removeValue(forKey: "archived")
+            default: record["archived"] = action == "complete" ? "completed" : "archived"
+            }
+        case "disconnect" where args.count == 6:
+            guard let index = sessions.firstIndex(of: args[5]) else { throw StoreError("Unknown session") }
+            sessions.remove(at: index)
+            record["sessions"] = sessions
+        case "delete" where args.count == 6 && args[5] == "confirm-delete":
+            // Reserve the identifier so a delayed numeric revision cannot hit a new enrollment.
+            store["retiredIDs"] = (store["retiredIDs"] as? [String] ?? []) + [id]
+            projects.removeValue(forKey: id)
+            try commit()
+            print("removed from Glance: \(id). The previous backup may still contain this entry.")
+            return
+        case "edit" where args.count == 6:
+            let changes = try readObject(URL(fileURLWithPath: args[5]))
+            guard !changes.isEmpty else { throw StoreError("No changes supplied") }
+            try applyChanges(changes, session: nil)
+        case "undo" where args.count == 5:
+            guard var history = record["history"] as? [[String: Any]], let previous = history.popLast() else { throw StoreError("No earlier checkpoint") }
+            for key in ["status", "updatedAt", "updatedBySession", "manual", "formerSaver"] { record[key] = previous[key] }
+            record["history"] = history
+        default: throw StoreError("Invalid management action or arguments")
+        }
+        if let saver = record["updatedBySession"] as? String, !sessions.contains(saver) {
+            record["formerSaver"] = saver
+            record.removeValue(forKey: "updatedBySession")
+        }
+        // Older writers must refuse managed records instead of ignoring the archive flag.
+        record["schema"] = 2
+        record["version"] = version + 1
+        projects[id] = record
+        try commit()
+        print("saved: \(id) version \(version + 1)")
+        return
+    }
     if command == "connect" {
         guard args.count == 4, valid(args[3]) else { throw StoreError("Usage: connect ID SESSION") }
         if !sessions.contains(args[3]) { sessions.append(args[3]); record["sessions"] = sessions; record["version"] = version + 1; projects[id] = record; try commit() }
@@ -220,11 +207,13 @@ func run() throws {
     if command == "update" {
         guard args.count == 6, valid(args[3]) else { throw StoreError("Usage: update ID SESSION VERSION JSON") }
         guard sessions.contains(args[3]) else { throw StoreError("Session is not associated; explicitly connect it before updating") }
-        let expectedToken = schema == 2 ? (store["generation"] as! String) + ":" + String(version) : String(version)
+
         guard args[4] == expectedToken else { throw StoreError("Version conflict: list and reconcile before retrying") }
         let payload = try readObject(URL(fileURLWithPath: args[5]))
         _ = try text(payload, "goal"); _ = try text(payload, "checkpoint"); _ = try text(payload, "status"); try validateChecklist(payload)
-        record["status"] = payload; record["version"] = version + 1; record["updatedBySession"] = args[3]; record["updatedAt"] = ISO8601DateFormatter().string(from: Date()); projects[id] = record; try commit(); print("updated: \(id) version \(version + 1)"); return
+        try applyChanges(payload, session: args[3])
+        record["version"] = version + 1
+        projects[id] = record; try commit(); print("updated: \(id) version \(version + 1)"); return
     }
 
     throw StoreError("Unknown command")

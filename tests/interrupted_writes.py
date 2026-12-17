@@ -2,7 +2,7 @@
 """Kill isolated, instrumented writers at save boundaries. Never modifies production source."""
 import json, os, pathlib, signal, subprocess, tempfile, time
 base=pathlib.Path(__file__).resolve().parents[1]
-source=(base/'Sources/Store.swift').read_text()
+source=(base/'Sources/Model.swift').read_text() + (base/'Sources/Store.swift').read_text()
 # Injection exists only in a disposable test build. Stop after lock, tempfile sync,
 # backup commit, and primary rename, before the corresponding next operation.
 hook='''\nfunc testStop(_ point: String) {\n    if ProcessInfo.processInfo.environment["GLANCE_TEST_STOP"] == point { raise(SIGSTOP) }\n}\n'''
@@ -10,7 +10,7 @@ source=source.replace('struct StoreError:', hook+'\nstruct StoreError:',1)
 source=source.replace('guard rename(temp, url.path) == 0', 'if url.lastPathComponent == "store.json" { testStop("temp-synced") }\n    guard rename(temp, url.path) == 0',1)
 source=source.replace('    let dfd = open(dir.path, O_RDONLY)', '    if url.lastPathComponent == "store.json" { testStop("primary-renamed") }\n    let dfd = open(dir.path, O_RDONLY)',1)
 source=source.replace('        try durableReplace(prior, url.deletingLastPathComponent().appendingPathComponent("store.backup.json"))','        try durableReplace(prior, url.deletingLastPathComponent().appendingPathComponent("store.backup.json"))\n        testStop("backup-committed")',1)
-source=source.replace('    let storeURL = root.appendingPathComponent("store.json")', '    testStop("locked")\n    let storeURL = root.appendingPathComponent("store.json")',1)
+source=source.replace('    if command == "recover" {', '    testStop("locked")\n    if command == "recover" {',1)
 with tempfile.TemporaryDirectory(prefix='glance-interrupt-') as td:
  t=pathlib.Path(td); src=t/'Store.swift'; src.write_text(source); binary=t/'glance-store'; cache=t/'cache';cache.mkdir()
  env=os.environ.copy();env['CLANG_MODULE_CACHE_PATH']=str(cache)
