@@ -34,12 +34,23 @@ with tempfile.TemporaryDirectory() as temp:
         rev = record.get('updateToken', record['version'])
         call('manage', 'demo', token or rev, action, *args, ok=ok)
 
-    saved = current()['updatedAt']
+    # Backdate the save: timestamps have one-second precision, so fresh ones can match by chance.
+    saved = '2001-01-01T00:00:00Z'
+    store = folder / 'store.json'
+    stored = json.loads(store.read_text())
+    stored['projects']['demo']['updatedAt'] = saved
+    store.write_text(json.dumps(stored))
+    data.write_text(json.dumps({'name': 'Oceans'}))
+    manage('edit', data)
+    assert current()['status'] == dict(expected, name='Oceans')
+    assert current()['updatedAt'] == saved, 'A rename must keep the saved time'
+    manage('undo')
     data.write_text(json.dumps({'name': 'Oceans', 'next': None}))
     manage('edit', data)
     changed = dict(expected, name='Oceans')
     del changed['next']
-    assert current()['status'] == changed and current()['updatedAt'] == saved
+    assert current()['status'] == changed
+    assert current()['updatedAt'] != saved, 'A content edit must refresh the saved time'
     manage('edit', data, token=2, ok=False)
     for invalid in [{'goal': None}, {'next': 3}, {'name': ' '}, {'contextURL': 'bogus'}]:
         data.write_text(json.dumps(invalid))
