@@ -4,6 +4,11 @@
 
 See where you left off across Codex and Claude Code chats. Glance keeps a local checkpoint for each project you choose. Open the menu bar, see what needs you and pick up the next action. No account, background model or transcript import.
 
+<p align="center">
+  <a href="docs/media/glance-launch.mp4"><img src="docs/media/glance-launch-poster.jpg" alt="Play the 24-second Glance demo: one of several AI chats is waiting for an answer" width="380"></a><br>
+  <a href="docs/media/glance-launch.mp4">Watch the 24-second demo</a> (with sound). The projects shown are fictional.
+</p>
+
 | Project overview | Manage a project |
 | --- | --- |
 | <img src="docs/images/app-overview.png" alt="Atlas waiting for review, with its checkpoint, next action and milestones" width="380"> | <img src="docs/images/app-manage.png" alt="Pin, complete, archive and disconnect controls for Atlas" width="380"> |
